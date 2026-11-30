@@ -1,0 +1,39 @@
+MEDIAFORGE 2.0.0 - THIRD-PARTY NOTICES
+Publisher: Whitepumpkin24
+
+MediaForge invokes separate, unmodified command-line executables. Each program and its bundled components retain their respective licenses.
+
+1. FFMPEG AND FFPROBE
+Purpose: video compression and audio/video conversion.
+Build: gyan.dev essentials Windows x64, FFmpeg 9.0.2 (local bundled build).
+Project: https://ffmpeg.org/
+License: GNU General Public License version 3, as supplied in tools\LICENSE-FFmpeg.txt.
+Upstream documentation: tools\README.txt.
+Build provider: https://www.gyan.dev/ffmpeg/builds/
+Build release/source information: https://github.com/GyanD/codexffmpeg/releases
+Upstream source: https://ffmpeg.org/download.html
+Before public distribution, identify and provide access to the exact complete corresponding source for the distributed binaries as required by their license, including applicable build information. A matching source archive may be placed in tools\source\ for delivery with the installer. Generic upstream links alone are not a substitute for matching source.
+
+2. IMAGEMAGICK
+Purpose: image compression.
+Build: portable Windows x64 Q16-HDRI, ImageMagick 7.1.2-35.
+Project: https://imagemagick.org/
+Copyright: (C) 1999 ImageMagick Studio LLC.
+License: tools\imagemagick\LICENSE.txt; https://imagemagick.org/license/
+Third-party components and notices: tools\imagemagick\NOTICE.txt.
+Source: https://github.com/ImageMagick/ImageMagick
+MediaForge supplies a customized policy.xml to restrict ImageMagick to the image formats and operations required by the application. The executable itself is unchanged.
+
+3. CAESIUMCLT
+Purpose: alternative image compression engine.
+Build: CaesiumCLT 1.5.0 Windows x64.
+Project: https://saerasoft.com/caesiumclt/
+Author: Lymphatus / SaeraSoft and contributors.
+License: Apache License 2.0, tools\caesium\LICENSE.md.
+Upstream documentation: tools\caesium\README.md.
+Source: https://github.com/Lymphatus/caesium-clt
+Release: https://github.com/Lymphatus/caesium-clt/releases/tag/v1.5.0
+Engine: libcaesium (https://github.com/Lymphatus/libcaesium).
+Bundled dependencies retain their applicable licenses.
+
+MediaForge is not affiliated with or sponsored by any of these projects. The MediaForge application itself is released under the MIT License (LICENSE). Nothing in the agreement alters third-party license rights.
