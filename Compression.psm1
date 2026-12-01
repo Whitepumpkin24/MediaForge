@@ -8,7 +8,7 @@ Add-Type -AssemblyName PresentationFramework,PresentationCore,WindowsBase,System
 # 1. CONFIG
 # =====================================================================
 $script:AppName = 'MediaForge'
-$script:AppVer  = '2.1.0'
+$script:AppVer  = '2.2.0'
 $script:Cfg = @{
     MaxMB          = 10000  # largest accepted target size
     MarginCpu      = 0.95   # 2-pass x264/VP9 is accurate -> 5% safety margin

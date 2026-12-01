@@ -1,4 +1,4 @@
-# MediaForge 2.1.0
+# MediaForge 2.2.0
 
 **Transform your media.** An offline Windows desktop toolkit from Whitepumpkin24, combining the original MediaMorph converter and Video and Image Compressor in the same dark WPF interface.
 
@@ -38,6 +38,7 @@ The two former applications share one FFmpeg build. Place binaries and original 
 MediaForge/
   MediaForge.ps1
   Compression.psm1
+  Updater.psm1
   MediaForge.bat
   MediaForge.vbs
   MediaForge.ico
@@ -76,9 +77,15 @@ Double-click `MediaForge.bat` or `MediaForge.vbs` after adding dependencies. Alt
 powershell.exe -NoProfile -STA -File .\MediaForge.ps1
 ```
 
-Compile `MediaForge.iss` with Inno Setup to build `Installer\MediaForge-Setup-2.1.0.exe`. Setup retains the original MediaMorph per-user installation identity and optional execution-policy confirmation, without changing policy automatically or bypassing managed policy. The older Video and Image Compressor remains a separate installation and can be uninstalled independently.
+Compile `MediaForge.iss` with Inno Setup to build `Installer\MediaForge-Setup-2.2.0.exe`. Setup retains the original MediaMorph per-user installation identity and optional execution-policy confirmation, without changing policy automatically or bypassing managed policy. The older Video and Image Compressor remains a separate installation and can be uninstalled independently.
 
 The installer shows the agreement and includes third-party documentation. Before public distribution, confirm the exact corresponding source and obligations of the specific bundled FFmpeg build; see `THIRD-PARTY-NOTICES.txt`.
+
+## Check for updates
+
+MediaForge 2.2.0 adds an optional in-app updater. Click **Check for updates** in the top-right corner. It checks the latest stable published release of [Whitepumpkin24/MediaForge](https://github.com/Whitepumpkin24/MediaForge/releases), compares the version, and shows release notes. Select **Update now** to download and verify the installer, then close MediaForge and open the normal installer wizard. Unsigned installers require additional confirmation; corrupted, invalidly signed or unverified downloads are refused. There are no silent installations or automatic network checks. Media processing remains offline, and active operations must finish or be cancelled before updating.
+
+For every future release, use a stable tag such as `v2.3.0` and upload an installer asset named exactly `MediaForge-Setup-2.3.0.exe`. The updater requires GitHub's SHA-256 asset digest and matching file size. Keep the existing Inno Setup AppId and increment the version in all project files. A checksum verifies download integrity against GitHub's release metadata, not independent publisher identity; signing releases is recommended. Verified downloads are stored in `%LOCALAPPDATA%\MediaForge\Updates`. Users of older versions must install v2.2.0 once manually to enable in-app updates.
 
 ## Diagnostics and tests
 

@@ -1,6 +1,6 @@
 #requires -Version 5.1
 <#
-    MediaForge 2.1.0 | Whitepumpkin24
+    MediaForge 2.2.0 | Whitepumpkin24
     Windows PowerShell / WPF / FFmpeg. No elevation or network access required.
 #>
 
@@ -11,6 +11,7 @@ $ErrorActionPreference = 'Stop'
 # 01 | Configuration and format profiles
 # ============================================================================
 $script:Root = $PSScriptRoot
+$script:AppVersion = [version]'2.2.0'
 $script:FFmpeg = Join-Path $script:Root 'tools\ffmpeg.exe'
 $script:FFprobe = Join-Path $script:Root 'tools\ffprobe.exe'
 $script:Formats = @('mp4','mkv','mov','webm','avi','mp3','wav','flac','aac','ogg','m4a')
@@ -178,7 +179,7 @@ if ($SelfTest) {
 Add-Type -AssemblyName PresentationFramework,PresentationCore,WindowsBase,System.Windows.Forms
 if ([Threading.Thread]::CurrentThread.ApartmentState -ne 'STA') { throw 'Launch with Windows PowerShell -STA.' }
 [xml]$xaml = @'
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="MediaForge 2.1.0" Width="900" Height="760" MinWidth="760" MinHeight="700" WindowStartupLocation="CenterScreen" Background="#10151F" Foreground="#E6EAF2" FontFamily="Segoe UI" FontSize="13" AllowDrop="True">
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="MediaForge 2.2.0" Width="900" Height="760" MinWidth="760" MinHeight="700" WindowStartupLocation="CenterScreen" Background="#10151F" Foreground="#E6EAF2" FontFamily="Segoe UI" FontSize="13" AllowDrop="True">
  <Window.Resources>
   <!-- Modern hover cards for format explanations and existing help tips. -->
   <Style TargetType="ToolTip">
@@ -215,7 +216,7 @@ if ([Threading.Thread]::CurrentThread.ApartmentState -ne 'STA') { throw 'Launch 
   <Style TargetType="TextBlock"><Setter Property="VerticalAlignment" Value="Center"/></Style>
  </Window.Resources>
  <DockPanel LastChildFill="True">
-  <Border DockPanel.Dock="Top" Background="#172130" Padding="22,12"><WrapPanel><Button x:Name="NavVideo" Content="Video compressor" Background="#0877B5"/><Button x:Name="NavImage" Content="Image compressor"/><Button x:Name="NavConvert" Content="Media converter"/></WrapPanel></Border>
+  <Border DockPanel.Dock="Top" Background="#172130" Padding="22,12"><DockPanel LastChildFill="True"><Button x:Name="CheckUpdates" DockPanel.Dock="Right" Content="Check for updates" ToolTip="Manually check GitHub Releases for a newer MediaForge version"/><WrapPanel><Button x:Name="NavVideo" Content="Video compressor" Background="#0877B5"/><Button x:Name="NavImage" Content="Image compressor"/><Button x:Name="NavConvert" Content="Media converter"/></WrapPanel></DockPanel></Border>
   <Grid><ContentControl x:Name="CompressionHost" Visibility="Visible" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
  <Grid x:Name="ConverterView" Margin="22" Visibility="Collapsed"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*" MinHeight="100"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
   <StackPanel><TextBlock Text="MEDIAFORGE" FontSize="11" FontWeight="Bold" Foreground="#38BDF8"/><TextBlock Text="Transform your media." FontSize="29" FontWeight="SemiBold" Margin="0,4,0,0"/><TextBlock Text="Audio &amp; Video Converter  &#x2022;  Offline  &#x2022;  FFmpeg" Foreground="#9AADC4" Margin="0,5,0,12"/></StackPanel>
@@ -522,9 +523,31 @@ $script:Window.Add_PreviewDrop({
 })
 
 # ============================================================================
-# 10 | Interface validation and application lifecycle
+# 10 | Optional GitHub release updates
+# ============================================================================
+Import-Module (Join-Path $script:Root 'Updater.psm1') -Force -DisableNameChecking
+$script:PendingInstaller = $null
+$script:UpdateButton = $script:Window.FindName('CheckUpdates')
+$script:UpdateButton.Add_Click({
+    if ($script:Batch -or (Test-CompressionBusy)) { [void][Windows.MessageBox]::Show('Finish or cancel the active media operation before checking for updates.','MediaForge'); return }
+    $script:UpdateButton.IsEnabled = $false
+    try {
+        $result = Show-MediaForgeUpdater $script:Window $script:AppVersion
+        if ($result) {
+            $script:PendingInstaller = $result
+            $script:Window.Close()
+        }
+    } catch { [void][Windows.MessageBox]::Show('Unable to check for updates: ' + $_.Exception.Message,'MediaForge') }
+    finally { $script:UpdateButton.IsEnabled = $true }
+})
+
+# ============================================================================
+# 11 | Interface validation and application lifecycle
 # ============================================================================
 if ($ValidateUI) {
+    Test-MediaForgeUpdater
+    Show-MediaForgeUpdater $script:Window $script:AppVersion -ValidateUI
+    if (-not $script:UpdateButton) { throw 'Update button is missing.' }
     if ($script:ActiveView -ne 'video' -or $script:CompressionHost.Visibility -ne 'Visible' -or $script:ConverterView.Visibility -ne 'Collapsed') { throw 'Default video compressor view failed.' }
     Test-CompressionView
     Select-MediaView 'video'
@@ -565,3 +588,10 @@ try {
     $lastView = if ($script:ActiveView -eq 'convert') { 'convert' } else { Get-CompressionMode }
     Save-LastMediaView $script:ViewPreference $lastView
 } finally { $timer.Stop(); Stop-Engine }
+if ($script:PendingInstaller) {
+    try {
+        # Verify once more immediately before handing control to normal, visible Windows Setup.
+        [void](Test-MediaForgeInstaller $script:PendingInstaller.Update $script:PendingInstaller.Path)
+        Start-Process -FilePath $script:PendingInstaller.Path
+    } catch { [void][Windows.MessageBox]::Show('Unable to open the verified installer: ' + $_.Exception.Message,'MediaForge') }
+}

@@ -1,5 +1,5 @@
 #define AppName "MediaForge"
-#define AppVersion "2.0.0"
+#define AppVersion "2.2.0"
 #define Publisher "Whitepumpkin24"
 
 ; 01 | Installer configuration
@@ -27,6 +27,7 @@ VersionInfoDescription=MediaForge Setup
 [Files]
 Source: "MediaForge.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "Compression.psm1"; DestDir: "{app}"; Flags: ignoreversion
+Source: "Updater.psm1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "MediaForge.vbs"; DestDir: "{app}"; Flags: ignoreversion
 Source: "MediaForge.bat"; DestDir: "{app}"; Flags: ignoreversion
