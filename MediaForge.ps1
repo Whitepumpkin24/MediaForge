@@ -1,6 +1,6 @@
 #requires -Version 5.1
 <#
-    MediaForge 2.0.0 | Whitepumpkin24
+    MediaForge 2.1.0 | Whitepumpkin24
     Windows PowerShell / WPF / FFmpeg. No elevation or network access required.
 #>
 
@@ -178,7 +178,7 @@ if ($SelfTest) {
 Add-Type -AssemblyName PresentationFramework,PresentationCore,WindowsBase,System.Windows.Forms
 if ([Threading.Thread]::CurrentThread.ApartmentState -ne 'STA') { throw 'Launch with Windows PowerShell -STA.' }
 [xml]$xaml = @'
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="MediaForge 2.0.0" Width="900" Height="760" MinWidth="760" MinHeight="700" WindowStartupLocation="CenterScreen" Background="#10151F" Foreground="#E6EAF2" FontFamily="Segoe UI" FontSize="13" AllowDrop="True">
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="MediaForge 2.1.0" Width="900" Height="760" MinWidth="760" MinHeight="700" WindowStartupLocation="CenterScreen" Background="#10151F" Foreground="#E6EAF2" FontFamily="Segoe UI" FontSize="13" AllowDrop="True">
  <Window.Resources>
   <!-- Modern hover cards for format explanations and existing help tips. -->
   <Style TargetType="ToolTip">
@@ -215,9 +215,9 @@ if ([Threading.Thread]::CurrentThread.ApartmentState -ne 'STA') { throw 'Launch 
   <Style TargetType="TextBlock"><Setter Property="VerticalAlignment" Value="Center"/></Style>
  </Window.Resources>
  <DockPanel LastChildFill="True">
-  <Border DockPanel.Dock="Top" Background="#172130" Padding="22,12"><WrapPanel><Button x:Name="NavVideo" Content="Video compressor"/><Button x:Name="NavImage" Content="Image compressor"/><Button x:Name="NavConvert" Content="Media converter" Background="#0877B5"/></WrapPanel></Border>
-  <Grid><ContentControl x:Name="CompressionHost" Visibility="Collapsed" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
- <Grid x:Name="ConverterView" Margin="22"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*" MinHeight="100"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+  <Border DockPanel.Dock="Top" Background="#172130" Padding="22,12"><WrapPanel><Button x:Name="NavVideo" Content="Video compressor" Background="#0877B5"/><Button x:Name="NavImage" Content="Image compressor"/><Button x:Name="NavConvert" Content="Media converter"/></WrapPanel></Border>
+  <Grid><ContentControl x:Name="CompressionHost" Visibility="Visible" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+ <Grid x:Name="ConverterView" Margin="22" Visibility="Collapsed"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*" MinHeight="100"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
   <StackPanel><TextBlock Text="MEDIAFORGE" FontSize="11" FontWeight="Bold" Foreground="#38BDF8"/><TextBlock Text="Transform your media." FontSize="29" FontWeight="SemiBold" Margin="0,4,0,0"/><TextBlock Text="Audio &amp; Video Converter  &#x2022;  Offline  &#x2022;  FFmpeg" Foreground="#9AADC4" Margin="0,5,0,12"/></StackPanel>
   <WrapPanel Grid.Row="1" Margin="0,0,0,12"><Button x:Name="Add" Content="+ Add files" ToolTip="Choose multiple audio or video files"/><Button x:Name="Remove" Content="Remove selected"/><Button x:Name="Clear" Content="Clear queue"/><TextBlock x:Name="Count" Text="0 files" Foreground="#9AADC4"/></WrapPanel>
   <Border Grid.Row="2" Background="#172130" CornerRadius="10" Padding="10"><Grid><ListView x:Name="Files" Background="#172130" Foreground="#E6EAF2" BorderThickness="0" SelectionMode="Extended" ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto"><ListView.View><GridView><GridViewColumn Header="FILE NAME" Width="340" DisplayMemberBinding="{Binding Name}"/><GridViewColumn Header="STATUS" Width="240" DisplayMemberBinding="{Binding Status}"/></GridView></ListView.View></ListView><Grid Margin="0,36,0,0" IsHitTestVisible="False"><StackPanel x:Name="EmptyQueue" HorizontalAlignment="Center" VerticalAlignment="Center"><StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><TextBlock Text="&#x2295;" FontSize="19" Foreground="#38BDF8" Margin="0,0,8,0"/><TextBlock Text="Drop media files here" FontSize="16" FontWeight="SemiBold"/></StackPanel><TextBlock Text="or choose Add files to build your queue" FontSize="12" Foreground="#9AADC4" HorizontalAlignment="Center" Margin="0,3,0,0"/></StackPanel></Grid></Grid></Border>
@@ -459,9 +459,34 @@ $ui.Start.Add_Click({
 })
 $ui.Cancel.Add_Click({ if ($script:Batch) { $script:Cancel=$true; $ui.Status.Text='Cancelling...'; Stop-Engine } })
 $script:Window.Add_Closing({ param($sender,$e) if ($script:Batch) { $e.Cancel=$true; $ui.Status.Text='Cancel the active conversion before closing.' } })
-# 09 | Unified MediaForge navigation (isolated compression module)
+# ============================================================================
+# 09 | Unified navigation and local tab preferences
+# ============================================================================
 Import-Module (Join-Path $script:Root 'Compression.psm1') -ArgumentList @($script:Window, [bool]$ValidateUI) -Force -DisableNameChecking
-$script:ActiveView = 'convert'
+# ---- Last active tool preference ----
+$script:ViewPreference = Join-Path $env:LOCALAPPDATA 'MediaForge\last-view.txt'
+function Get-LastMediaView([string]$Path) {
+    try {
+        $file = Get-Item -LiteralPath $Path -Force -ErrorAction Stop
+        if ($file.PSIsContainer -or $file.Length -gt 32 -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint)) { return 'video' }
+        [void](Get-LocalPath $Path)
+        $value = [IO.File]::ReadAllText($Path).Trim()
+        if ($value -cin @('video','image','convert')) { return $value }
+    } catch {}
+    return 'video'
+}
+function Save-LastMediaView([string]$Path, [string]$Mode) {
+    if ($Mode -cnotin @('video','image','convert')) { return }
+    try {
+        $folder = Split-Path $Path -Parent
+        if (-not [IO.Directory]::Exists($folder)) { [void][IO.Directory]::CreateDirectory($folder) }
+        [void](Get-LocalPath $folder -Directory)
+        if (Test-Path -LiteralPath $Path) { [void](Get-LocalPath $Path) }
+        [IO.File]::WriteAllText($Path, $Mode, [Text.Encoding]::ASCII)
+    } catch {} # A missing/unwritable preference must never prevent startup or shutdown.
+}
+# ---- Navigation and visibility ----
+$script:ActiveView = 'video'
 $script:ConverterView = $script:Window.FindName('ConverterView')
 $script:CompressionHost = $script:Window.FindName('CompressionHost')
 function Select-MediaView([string]$Mode) {
@@ -480,6 +505,8 @@ function Select-MediaView([string]$Mode) {
 $script:Window.FindName('NavVideo').Add_Click({ Select-MediaView 'video' })
 $script:Window.FindName('NavImage').Add_Click({ Select-MediaView 'image' })
 $script:Window.FindName('NavConvert').Add_Click({ Select-MediaView 'convert' })
+Select-MediaView $(if ($ValidateUI) { 'video' } else { Get-LastMediaView $script:ViewPreference })
+# ---- Shared drag-and-drop routing ----
 $script:Window.Add_PreviewDragOver({
     param($sender,$e)
     $e.Effects = if (-not $script:Batch -and -not (Test-CompressionBusy) -and $e.Data.GetDataPresent([Windows.DataFormats]::FileDrop)) { [Windows.DragDropEffects]::Copy } else { [Windows.DragDropEffects]::None }
@@ -494,7 +521,11 @@ $script:Window.Add_PreviewDrop({
     $e.Handled = $true
 })
 
+# ============================================================================
+# 10 | Interface validation and application lifecycle
+# ============================================================================
 if ($ValidateUI) {
+    if ($script:ActiveView -ne 'video' -or $script:CompressionHost.Visibility -ne 'Visible' -or $script:ConverterView.Visibility -ne 'Collapsed') { throw 'Default video compressor view failed.' }
     Test-CompressionView
     Select-MediaView 'video'
     if ($script:CompressionHost.Visibility -ne 'Visible') { throw 'Compression navigation failed.' }
@@ -528,4 +559,9 @@ if ($ValidateUI) {
     Write-Output 'WPF interface, control templates and event bindings loaded successfully.'; return
 }
 $timer.Start()
-try { [void]$script:Window.ShowDialog() } finally { $timer.Stop(); Stop-Engine }
+try {
+    [void]$script:Window.ShowDialog()
+    # Compression can switch modes automatically when a different media type is dropped.
+    $lastView = if ($script:ActiveView -eq 'convert') { 'convert' } else { Get-CompressionMode }
+    Save-LastMediaView $script:ViewPreference $lastView
+} finally { $timer.Stop(); Stop-Engine }

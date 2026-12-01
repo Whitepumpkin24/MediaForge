@@ -1,4 +1,4 @@
-# MediaForge 2.0.0
+# MediaForge 2.1.0
 
 **Transform your media.** An offline Windows desktop toolkit from Whitepumpkin24, combining the original MediaMorph converter and Video and Image Compressor in the same dark WPF interface.
 
@@ -10,11 +10,11 @@
 | Image compressor (ImageMagick / CaesiumCLT) | Per-file target size; JPG, WebP, PNG output; adaptive quality and resolution; metadata removal; compatible ICC profiles; optional maximum dimensions and selectable engine. |
 | Media converter (FFmpeg) | MP4, MKV, MOV, WebM, AVI, MP3, WAV, FLAC, AAC, OGG and M4A; audio extraction; audio-to-video with black background, waveform or JPG/PNG cover; audio bitrate and video height controls; optional metadata removal. |
 
-All three tools handle multiple files sequentially, show progress and support cancellation. Compression batches use one media type and apply the target size to each file. Existing output filenames are avoided in a batch; single-file compression asks before replacing a destination. Completed outputs are retained when cancelling. Video target sizes are estimates. Image outputs are verified against the requested limit.
+All three tools use a visible file queue with Add files, Remove selected, Clear queue, and individual file status. Video and image compression have separate queues; adding files of the same type appends them without duplicating existing paths. Use Show log to display detailed compression messages while keeping the queue visible. All tools handle multiple files sequentially, show progress and support cancellation. Compression batches use one media type and apply the target size to each file. Existing output filenames are avoided in a batch; single-file compression asks before replacing a destination. Completed outputs are retained when cancelling. Video target sizes are estimates. Image outputs are verified against the requested limit.
 
 H.264 remains the default for broad playback compatibility. H.265 can provide better compression efficiency at the same target size, but playback support varies by device and software. H.265 uses libx265 for CPU two-pass encoding and compatible HEVC GPU encoders when available; fallback retains H.265 rather than changing the selected codec.
 
-Select a tool using the navigation buttons at the top. Finish or cancel an active operation before switching tools. Each tool retains its own settings and processing logic.
+Select a tool using the navigation buttons at the top. MediaForge opens on Video Compressor on first launch and remembers the last active tool after a normal exit. Finish or cancel an active operation before switching tools. Each tool retains its own settings and processing logic.
 
 ## Security and processing limits
 
@@ -76,7 +76,7 @@ Double-click `MediaForge.bat` or `MediaForge.vbs` after adding dependencies. Alt
 powershell.exe -NoProfile -STA -File .\MediaForge.ps1
 ```
 
-Compile `MediaForge.iss` with Inno Setup to build `Installer\MediaForge-Setup-2.0.0.exe`. Setup retains the original MediaMorph per-user installation identity and optional execution-policy confirmation, without changing policy automatically or bypassing managed policy. The older Video and Image Compressor remains a separate installation and can be uninstalled independently.
+Compile `MediaForge.iss` with Inno Setup to build `Installer\MediaForge-Setup-2.1.0.exe`. Setup retains the original MediaMorph per-user installation identity and optional execution-policy confirmation, without changing policy automatically or bypassing managed policy. The older Video and Image Compressor remains a separate installation and can be uninstalled independently.
 
 The installer shows the agreement and includes third-party documentation. Before public distribution, confirm the exact corresponding source and obligations of the specific bundled FFmpeg build; see `THIRD-PARTY-NOTICES.txt`.
 
