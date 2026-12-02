@@ -1,5 +1,5 @@
 #Requires -Version 5.1
-# MediaForge compression module | Original v2.2.0 compression engines, WPF presentation.
+# MediaForge 2.3.0 compression module | FFmpeg, ImageMagick and CaesiumCLT.
 param($Window, [bool]$ValidateUI = $false)
 $ErrorActionPreference = 'Continue'
 Add-Type -AssemblyName PresentationFramework,PresentationCore,WindowsBase,System.Windows.Forms,System.Drawing
@@ -8,7 +8,6 @@ Add-Type -AssemblyName PresentationFramework,PresentationCore,WindowsBase,System
 # 1. CONFIG
 # =====================================================================
 $script:AppName = 'MediaForge'
-$script:AppVer  = '2.2.0'
 $script:Cfg = @{
     MaxMB          = 10000  # largest accepted target size
     MarginCpu      = 0.95   # 2-pass x264/VP9 is accurate -> 5% safety margin
@@ -256,7 +255,8 @@ $script:margin      = $script:Cfg.MarginCpu
 $script:duration    = 0.0
 $script:vkbps       = 0
 $script:akbps       = 128
-$script:scale       = $false
+$script:resolutionHeight = 0             # 0 = original size (even encoder dimensions)
+$script:audioRate = 0                    # 0 = automatic audio bitrate
 
 # image run
 $script:imageEngine = 'ImageMagick'       # selected engine for the current run
@@ -292,12 +292,21 @@ $script:errFile     = ''
   <TextBlock Text="Target file size per file  &#x2022;  Offline  &#x2022;  Batch compression" Foreground="#9AADC4" Margin="0,5,0,8"/>
  </StackPanel>
  <WrapPanel Grid.Row="1" Margin="0,0,0,8">
-   <RadioButton x:Name="rbVideo" GroupName="CompressionMode" IsChecked="True" Visibility="Collapsed"/>
-   <RadioButton x:Name="rbImage" GroupName="CompressionMode" Visibility="Collapsed"/>
-   <Button x:Name="btnIn" Content="+ Add files" ToolTip="Choose multiple files"/><Button x:Name="btnRemove" Content="Remove selected"/><Button x:Name="btnClear" Content="Clear queue"/><TextBlock x:Name="queueCount" Text="0 files" Foreground="#9AADC4"/>
+   <Button x:Name="btnIn" Content="+ Add files" ToolTip="Choose multiple files"/><Button x:Name="btnRemove" Content="Remove selected"/><Button x:Name="btnClear" Content="Clear queue"/><Button x:Name="btnTarget" Content="Edit target" ToolTip="Set a custom target for selected files or restore the default"/><TextBlock x:Name="queueCount" Text="0 files" Foreground="#9AADC4"/>
  </WrapPanel>
  <Border Grid.Row="2" Background="#172130" CornerRadius="10" Padding="10" Margin="0,0,0,8"><Grid>
-  <ListView x:Name="queueList" Background="#172130" Foreground="#E6EAF2" BorderThickness="0" SelectionMode="Extended" ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto"><ListView.View><GridView><GridViewColumn Header="FILE NAME" Width="340" DisplayMemberBinding="{Binding Name}"/><GridViewColumn Header="STATUS" Width="240" DisplayMemberBinding="{Binding Status}"/></GridView></ListView.View></ListView>
+  <ListView x:Name="queueList" Background="#172130" Foreground="#E6EAF2" BorderThickness="0" SelectionMode="Extended" ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto">
+   <ListView.View><GridView>
+    <GridViewColumn Header="FILE NAME" Width="220"><GridViewColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/></DataTemplate></GridViewColumn.CellTemplate></GridViewColumn>
+    <GridViewColumn Header="TARGET" Width="95"><GridViewColumn.CellTemplate><DataTemplate>
+     <Button Tag="EditTargetCell" Content="{Binding TargetLabel}" Foreground="#B5EBFF" Background="#263449" Padding="5,4" Margin="0" ToolTip="Click to edit this file's target size"/>
+    </DataTemplate></GridViewColumn.CellTemplate></GridViewColumn>
+    <GridViewColumn Header="ORIGINAL" Width="95" DisplayMemberBinding="{Binding OriginalSize}"/>
+    <GridViewColumn Header="COMPRESSED" Width="110" DisplayMemberBinding="{Binding OutputSize}"/>
+    <GridViewColumn Header="SAVED" Width="75" DisplayMemberBinding="{Binding Saved}"/>
+    <GridViewColumn Header="STATUS" Width="105" DisplayMemberBinding="{Binding Status}"/>
+   </GridView></ListView.View>
+  </ListView>
   <Grid Margin="0,36,0,0" IsHitTestVisible="False"><StackPanel x:Name="emptyQueue" HorizontalAlignment="Center" VerticalAlignment="Center"><StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><TextBlock Text="&#x2295;" FontSize="19" Foreground="#38BDF8" Margin="0,0,8,0"/><TextBlock x:Name="dropHint" Text="Drop video files here" FontSize="16" FontWeight="SemiBold"/></StackPanel><TextBlock Text="or choose Add files to build your queue" FontSize="12" Foreground="#9AADC4" HorizontalAlignment="Center" Margin="0,3,0,0"/></StackPanel></Grid>
  </Grid></Border>
  <Border Grid.Row="3" Background="#172130" CornerRadius="10" Padding="10" Margin="0,0,0,8"><StackPanel>
@@ -305,10 +314,11 @@ $script:errFile     = ''
     <StackPanel Margin="0,0,12,4"><TextBlock x:Name="lblTarget" Text="Target size:" Foreground="#9AADC4" FontSize="11"/><WrapPanel Margin="0,5,0,0"><TextBox x:Name="txtMB" Width="76" Height="36" MaxLength="8"/><Button x:Name="btnMinus" Content="-" Margin="5,0,0,0"/><Button x:Name="btnPlus" Content="+" Margin="5,0,0,0"/><ComboBox x:Name="cmbUnit" Margin="5,0,0,0" MinWidth="65"/></WrapPanel></StackPanel>
     <StackPanel Margin="0,0,0,4"><TextBlock Text="OUTPUT FORMAT" Foreground="#9AADC4" FontSize="10"/><ComboBox x:Name="cmbFmt" Width="310" MaxWidth="340"/></StackPanel>
    </WrapPanel>
-   <WrapPanel Margin="0,4,0,0">
-    <CheckBox x:Name="chkScale" Content="Downscale to 720p" Margin="0,0,18,8" ToolTip="Better quality at small target sizes; never upscales"/>
-    <TextBlock x:Name="lblEnc" Text="Encoder: detecting..." Foreground="#9AADC4" Margin="0,0,18,8"/>
-    <CheckBox x:Name="chkCpu" Content="Force CPU" IsEnabled="False" Margin="0,0,0,8"/>
+   <WrapPanel x:Name="videoOptions" Margin="0,2,0,0" VerticalAlignment="Center">
+    <TextBlock Text="Max height:" Foreground="#9AADC4" Margin="0,0,5,0"/><ComboBox x:Name="cmbResolution" Width="112" Margin="0,0,10,4" ToolTip="Original or maximum video height; never upscales"/>
+    <TextBlock Text="Audio:" Foreground="#9AADC4" Margin="0,0,5,0"/><ComboBox x:Name="cmbVideoAudio" Width="112" Margin="0,0,10,4" ToolTip="Automatic or manual audio bitrate; counts toward target file size"/>
+    <TextBlock x:Name="lblEnc" Text="Encoder: detecting..." Foreground="#9AADC4" Margin="0,0,10,4"/>
+    <CheckBox x:Name="chkCpu" Content="Force CPU" IsEnabled="False" Margin="0,0,0,4"/>
    </WrapPanel>
    <WrapPanel>
     <TextBlock x:Name="lblMax" Text="Max width/height (px):" Visibility="Collapsed" Foreground="#9AADC4" Margin="0,0,8,5"/>
@@ -332,17 +342,18 @@ $compressionReader = New-Object Xml.XmlNodeReader $compressionXaml
 $script:CompressionView = [Windows.Markup.XamlReader]::Load($compressionReader)
 $Window.FindName('CompressionHost').Content = $script:CompressionView
 # Compatibility properties keep the original engine and run-control logic independent of WPF.
-foreach ($name in @('rbVideo','rbImage','btnIn','btnRemove','btnClear','queueCount','queueList','emptyQueue','dropHint','lblOut','txtOut','btnOut','lblTarget','txtMB','btnMinus','btnPlus','cmbUnit','cmbFmt','chkScale','lblEnc','chkCpu','lblMax','txtMax','chkStrip','lblImageEngine','cmbImageEngine','lblInfo','btnGo','btnCancel','btnLog','logPanel','bar','log','CompressionHeading')) {
+foreach ($name in @('btnIn','btnRemove','btnClear','btnTarget','queueCount','queueList','emptyQueue','dropHint','lblOut','txtOut','btnOut','lblTarget','txtMB','btnMinus','btnPlus','cmbUnit','cmbFmt','videoOptions','cmbResolution','cmbVideoAudio','lblEnc','chkCpu','lblMax','txtMax','chkStrip','lblImageEngine','cmbImageEngine','lblInfo','btnGo','btnCancel','btnLog','logPanel','bar','log','CompressionHeading')) {
     $control = $script:CompressionView.FindName($name)
     $control | Add-Member AliasProperty Enabled IsEnabled
     $control | Add-Member ScriptProperty Visible { $this.Visibility -eq [Windows.Visibility]::Visible } { $this.Visibility = if ($args[0]) { [Windows.Visibility]::Visible } else { [Windows.Visibility]::Collapsed } }
     if ($control -is [Windows.Controls.Primitives.ToggleButton]) { $control | Add-Member AliasProperty Checked IsChecked }
     if ($control -is [Windows.Controls.ContentControl]) { $control | Add-Member AliasProperty Text Content }
-    if ($control -is [Windows.Controls.TextBox]) { $control | Add-Member AliasProperty ReadOnly IsReadOnly }
     Set-Variable -Name $name -Value $control -Scope Script
 }
 [void]$cmbUnit.Items.Add('MB'); [void]$cmbUnit.Items.Add('KB'); $cmbUnit.SelectedIndex = 0
 foreach ($f in $script:Formats) { [void]$cmbFmt.Items.Add($f.Name) }; $cmbFmt.SelectedIndex = 0
+foreach ($height in @('Original','480p','720p','1080p','1440p','2160p')) { [void]$cmbResolution.Items.Add($height) }; $cmbResolution.SelectedIndex = 0
+foreach ($rate in @('Automatic','64 kbps','96 kbps','128 kbps','160 kbps','192 kbps','256 kbps','320 kbps')) { [void]$cmbVideoAudio.Items.Add($rate) }; $cmbVideoAudio.SelectedIndex = 0
 foreach ($name in $script:ImageEngines) { [void]$cmbImageEngine.Items.Add($name) }
 if ($cmbImageEngine.Items.Count -gt 0) { $cmbImageEngine.SelectedIndex = 0 }
 $queueList.ItemsSource = $script:queues['video']
@@ -381,14 +392,30 @@ function Get-MediaKind([string]$path) {
 # 6. UI STATE HELPERS (read and update the controls)
 # =====================================================================
 # Target size in bytes from the size box + unit, or 0 when empty/invalid (valid: 1 KB .. MaxMB).
-function Get-TargetBytes {
+function ConvertTo-TargetBytes([string]$Text,[string]$Unit) {
     $n = [long]0
-    if ([long]::TryParse($txtMB.Text.Trim(), [ref]$n) -and $n -ge 1) {
-        $factor = if ($cmbUnit.SelectedItem -eq 'KB') { 1KB } else { 1MB }
+    if ([long]::TryParse($Text.Trim(), [ref]$n) -and $n -ge 1 -and $n -le 100000000 -and $Unit -in @('KB','MB')) {
+        $factor = if ($Unit -eq 'KB') { 1KB } else { 1MB }
         $bytes  = $n * $factor
         if ($bytes -ge 1KB -and $bytes -le ($script:Cfg.MaxMB * 1MB)) { return [long]$bytes }
     }
     return [long]0
+}
+function Get-TargetBytes { return (ConvertTo-TargetBytes $txtMB.Text ([string]$cmbUnit.SelectedItem)) }
+function Get-EffectiveTarget([string]$Path,[long]$DefaultBytes) {
+    foreach ($row in $script:queues[$script:mode]) { if ($row.Path -ieq $Path -and $row.TargetBytes -gt 0) { return [long]$row.TargetBytes } }
+    return $DefaultBytes
+}
+
+function Get-VideoResolution {
+    $choice = [string]$cmbResolution.SelectedItem
+    if ($choice -eq 'Original') { return 0 }
+    return [int]$choice.TrimEnd('p')
+}
+function Get-VideoAudioRate {
+    $choice = [string]$cmbVideoAudio.SelectedItem
+    if ($choice -eq 'Automatic') { return 0 }
+    return [int]($choice -split ' ')[0]
 }
 
 function Get-SizeStep {
@@ -440,11 +467,92 @@ function Refresh-CompressionQueue {
     $multi = $queue.Count -gt 1
     $lblOut.Text = if ($multi) { 'Output folder (blank = original folders):' } else { 'Output file:' }
     $btnOut.Text = if ($multi) { 'Folder...' } else { 'Save as...' }
-    $lblTarget.Text = if ($multi) { 'Each file:' } else { 'Target size:' }
+    $lblTarget.Text = 'Default target size:'
     $queueList.Items.Refresh()
     $btnRemove.Enabled = (-not $script:busy -and $queueList.SelectedItems.Count -gt 0)
+    $btnTarget.Enabled = $btnRemove.Enabled
     $btnClear.Enabled = (-not $script:busy -and $queue.Count -gt 0)
     $btnGo.Enabled = (-not $script:busy -and $queue.Count -gt 0)
+}
+
+function New-CompressionQueueItem([string]$Path) {
+    $length = (Get-Item -LiteralPath $Path -ErrorAction Stop).Length
+    [pscustomobject]@{ Name=[IO.Path]::GetFileName($Path); Path=$Path; Status='Queued'; TargetBytes=[long]0; TargetLabel='Default'; OriginalBytes=[long]$length; OriginalSize=(Format-Bytes $length); OutputSize='-'; Saved='-' }
+}
+
+function Reset-QueueItemResult($Row) {
+    $Row.OriginalBytes = (Get-Item -LiteralPath (Get-CompressionLocalPath $Row.Path) -ErrorAction Stop).Length
+    $Row.OriginalSize = Format-Bytes $Row.OriginalBytes
+    $Row.OutputSize = '-'; $Row.Saved = '-'; $Row.Status = 'Queued'
+}
+
+function Set-QueueItemResult([string]$Path,[long]$OutputBytes) {
+    foreach ($row in $script:queues[$script:mode]) {
+        if ($row.Path -ieq $Path) {
+            $row.OutputSize = Format-Bytes $OutputBytes
+            $row.Saved = if ($row.OriginalBytes -gt 0) { '{0:N1}%' -f (100.0 * (1 - $OutputBytes / [double]$row.OriginalBytes)) } else { '-' }
+            break
+        }
+    }
+    $queueList.Items.Refresh()
+}
+
+# ---- 6B. Per-file target overrides and editor ----
+function Set-SelectedTargets($Rows,[long]$Bytes) {
+    foreach ($row in $Rows) { $row.TargetBytes=$Bytes; $row.TargetLabel=if ($Bytes -gt 0) { Format-Bytes $Bytes } else { 'Default' } }
+    $queueList.Items.Refresh(); Update-Info
+}
+
+function Show-TargetEditor([object[]]$Rows = @($queueList.SelectedItems), [switch]$ValidateUI) {
+    $rows = @($Rows)
+    if (-not $ValidateUI -and ($script:busy -or $rows.Count -eq 0)) { return }
+    [xml]$xaml = @'
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="MediaForge - Per-file target" Width="440" Height="260" ResizeMode="NoResize" WindowStartupLocation="CenterOwner" Background="#10151F" Foreground="#E6EAF2" FontFamily="Segoe UI" FontSize="13" ShowInTaskbar="False">
+ <StackPanel Margin="22"><TextBlock x:Name="Heading" FontSize="22" FontWeight="SemiBold"/><TextBlock Text="Override the default target for the selected files." Foreground="#9AADC4" Margin="0,8,0,14"/><WrapPanel><TextBox x:Name="Size" Width="120" Height="36" MaxLength="8"/><ComboBox x:Name="Unit" Width="90" Margin="8,0,0,0"/></WrapPanel><TextBlock x:Name="ErrorText" Foreground="#FCA5A5" Margin="0,8,0,8" TextWrapping="Wrap"/><WrapPanel><Button x:Name="Apply" Content="Apply" Background="#0877B5"/><Button x:Name="Default" Content="Use default"/><Button x:Name="Cancel" Content="Cancel"/></WrapPanel></StackPanel>
+</Window>
+'@
+    $reader = New-Object Xml.XmlNodeReader $xaml
+    $dialog = [Windows.Markup.XamlReader]::Load($reader)
+    $dialog.Icon=$Window.Icon
+    $dialog.Resources.MergedDictionaries.Add($Window.Resources)
+    if ($ValidateUI) {
+        foreach ($name in 'Heading','Size','Unit','Apply','Default','Cancel','ErrorText') { if (-not $dialog.FindName($name)) { throw "Missing target editor control: $name" } }
+        [void]$dialog.FindName('Apply').ApplyTemplate(); return
+    }
+    $dialog.Owner=$Window
+    $dialog.Add_SourceInitialized({
+        param($sender,$eventArgs)
+        try {
+            $handle=(New-Object Windows.Interop.WindowInteropHelper $sender).Handle
+            $dark=1; $caption=0x001F1510; $text=0x00F2EAE6
+            if ([MediaForgeCaption]::DwmSetWindowAttribute($handle,20,[ref]$dark,4) -ne 0) { [void][MediaForgeCaption]::DwmSetWindowAttribute($handle,19,[ref]$dark,4) }
+            [void][MediaForgeCaption]::DwmSetWindowAttribute($handle,35,[ref]$caption,4)
+            [void][MediaForgeCaption]::DwmSetWindowAttribute($handle,36,[ref]$text,4)
+        } catch {}
+    })
+    $script:TargetEditor=@{ Dialog=$dialog; Size=$dialog.FindName('Size'); Unit=$dialog.FindName('Unit'); ErrorText=$dialog.FindName('ErrorText'); Bytes=[long]0 }
+    $e=$script:TargetEditor
+    $dialog.FindName('Heading').Text="Target for $($rows.Count) selected file(s)"
+    [void]$e.Unit.Items.Add('MB'); [void]$e.Unit.Items.Add('KB'); $e.Unit.SelectedItem=$cmbUnit.SelectedItem
+    $initial = if ($rows.Count -eq 1 -and $rows[0].TargetBytes -gt 0) { $rows[0].TargetBytes } else { Get-TargetBytes }
+    if ($initial -gt 0) { $e.Unit.SelectedItem=if ($initial % 1MB -eq 0) { 'MB' } else { 'KB' }; $e.Size.Text=[string]($initial / $(if ($e.Unit.SelectedItem -eq 'MB'){1MB}else{1KB})) }
+    $dialog.FindName('Apply').Add_Click({
+        $editor=$script:TargetEditor; $bytes=ConvertTo-TargetBytes $editor.Size.Text ([string]$editor.Unit.SelectedItem)
+        if ($bytes -le 0) { $editor.ErrorText.Text='Enter a valid positive target in KB or MB.'; return }
+        $editor.Bytes=$bytes; $editor.Dialog.DialogResult=$true
+    })
+    $dialog.FindName('Default').Add_Click({ $script:TargetEditor.Bytes=[long]0; $script:TargetEditor.Dialog.DialogResult=$true })
+    $dialog.FindName('Cancel').Add_Click({ $script:TargetEditor.Dialog.DialogResult=$false })
+    try { if ($dialog.ShowDialog()) { Set-SelectedTargets $rows $e.Bytes } } finally { $script:TargetEditor=$null }
+}
+
+function Invoke-TargetCellEdit($Source) {
+    if ($script:busy -or $Source -isnot [Windows.Controls.Button] -or $Source.Tag -ne 'EditTargetCell') { return }
+    $row = $Source.DataContext
+    if ($null -ne $row -and $script:queues[$script:mode].Contains($row)) {
+        # A cell click edits exactly its own row, regardless of other selected rows.
+        Show-TargetEditor -Rows @($row)
+    }
 }
 
 function Update-CompressionSelection([switch]$ResetOutput) {
@@ -464,7 +572,7 @@ function Set-QueueItemStatus([string]$Path, [string]$Status) {
     $queueList.Items.Refresh()
 }
 
-# ---- 6B. Compression mode and file selection ----
+# ---- 6C. Compression mode and file selection ----
 # Switch the whole window between Video and Image mode.
 function Set-Mode([string]$mode) {
     if ($mode -eq 'image' -and $script:ImageEngines.Count -eq 0) {
@@ -485,16 +593,13 @@ function Set-Mode([string]$mode) {
             $script:batchFiles = @($script:queues[$mode] | ForEach-Object { $_.Path })
         }
         $isImg = ($mode -eq 'image')
-        $rbVideo.Checked = -not $isImg
-        $rbImage.Checked = $isImg
-
         $cmbFmt.Items.Clear()
         foreach ($f in @(Get-FormatList)) { [void]$cmbFmt.Items.Add($f.Name) }
         $cmbFmt.SelectedIndex = 0
         $cmbUnit.SelectedIndex = if ($isImg) { 1 } else { 0 }     # images are small: default to KB
         if ($changed) { $txtMB.Text = '' }
 
-        $chkScale.Visible = -not $isImg; $lblEnc.Visible = -not $isImg; $chkCpu.Visible = -not $isImg
+        $videoOptions.Visible = -not $isImg; $lblEnc.Visible = -not $isImg; $chkCpu.Visible = -not $isImg
         $lblMax.Visible   = $isImg;      $txtMax.Visible = $isImg;      $chkStrip.Visible = $isImg
         $lblImageEngine.Visible = $isImg; $cmbImageEngine.Visible = $isImg
         $cmbImageEngine.Enabled = ($isImg -and $script:ImageEngines.Count -gt 1)
@@ -524,7 +629,7 @@ function Set-InputFiles([string[]]$paths) {
     $added = 0
     foreach ($path in $paths) {
         if (-not (@($queue | ForEach-Object { $_.Path }) -contains $path)) {
-            $queue.Add([pscustomobject]@{ Name = [IO.Path]::GetFileName($path); Path = $path; Status = 'Queued' })
+            $queue.Add((New-CompressionQueueItem $path))
             $added++
         }
     }
@@ -532,24 +637,24 @@ function Set-InputFiles([string[]]$paths) {
     elseif ($added -gt 0) { Update-CompressionSelection }
 }
 
-# ---- 6C. Busy state and selection details ----
+# ---- 6D. Busy state and selection details ----
 function Set-Busy([bool]$busy) {
     $script:busy       = $busy
     $btnGo.Enabled     = (-not $busy -and $script:batchFiles.Count -gt 0)
     $btnCancel.Enabled = $busy
     foreach ($c in @($queueList, $txtOut, $btnIn, $btnOut, $txtMB, $btnMinus, $btnPlus, $cmbUnit, $cmbFmt,
-                     $chkScale, $txtMax, $chkStrip, $rbVideo, $rbImage)) { $c.Enabled = -not $busy }
+                     $cmbResolution, $cmbVideoAudio, $txtMax, $chkStrip)) { $c.Enabled = -not $busy }
     $btnRemove.Enabled = (-not $busy -and $queueList.SelectedItems.Count -gt 0)
+    $btnTarget.Enabled = $btnRemove.Enabled
     $btnClear.Enabled = (-not $busy -and $script:batchFiles.Count -gt 0)
     if ($busy -and -not $script:batchActive) { Set-QueueItemStatus $script:inFile 'Compressing' }
     $cmbImageEngine.Enabled = (-not $busy -and $script:mode -eq 'image' -and $script:ImageEngines.Count -gt 1)
-    if ($script:ImageEngines.Count -eq 0) { $rbImage.Enabled = $false }
     if ($busy) { $chkCpu.Enabled = $false } else { Update-EncoderUi }
 }
 
 function Update-Info {
     if ($script:batchFiles.Count -gt 1) {
-        $lblInfo.Text = "$($script:batchFiles.Count) files selected | target applies to each file"
+        $lblInfo.Text = "$($script:batchFiles.Count) files queued | default target applies unless overridden"
         return
     }
     $path = if ($script:batchFiles.Count -eq 1) { $script:batchFiles[0] } else { '' }
@@ -560,7 +665,7 @@ function Update-Info {
     $kind = Get-MediaKind $path
     if (-not $kind) { $lblInfo.Text = 'Unsupported file type'; return }
     if ($kind -ne $script:mode) { $lblInfo.Text = "This is a $kind file - switch Mode to $kind"; return }
-    $bytes = Get-TargetBytes
+    $bytes = Get-EffectiveTarget $path (Get-TargetBytes)
     if ($script:mode -eq 'image') { Update-ImageInfo $path $bytes } else { Update-VideoInfo $path $bytes }
 }
 
@@ -644,9 +749,9 @@ function Get-Duration([string]$file) {
 }
 
 # Video: split the byte budget into audio + video bitrate (kbps).
-function Get-Bitrates([double]$duration, [double]$targetBytes) {
+function Get-Bitrates([double]$duration, [double]$targetBytes, [int]$audioRate = 0) {
     $totalKbps = ($targetBytes * 8 * $script:margin) / $duration / 1000
-    $audio = if ($totalKbps -gt 400) { 128 } else { 64 }
+    $audio = if ($audioRate -gt 0) { $audioRate } elseif ($totalKbps -gt 400) { 128 } else { 64 }
     $video = [math]::Floor($totalKbps - $audio)
     return [pscustomobject]@{ Video = $video; Audio = $audio }
 }
@@ -657,21 +762,26 @@ function Update-VideoInfo([string]$path, [long]$bytes) {
     if ($d -le 0) { $lblInfo.Text = $script:InfoDefault; return }
     Set-Encoder (Get-ChosenEncoder)
     if ($bytes -le 0) { $lblInfo.Text = ("Duration: {0:N1}s   |   Enter a target size" -f $d); return }
-    $br = Get-Bitrates $d $bytes
+    $br = Get-Bitrates $d $bytes (Get-VideoAudioRate)
     $hint = ''
     if ($br.Video -lt $script:Cfg.MinVideoKbps)       { $hint = '  (target too small)' }
     elseif ($br.Video -lt $script:Cfg.LowQualityKbps) { $hint = '  (very low quality)' }
-    $lblInfo.Text = ("Duration: {0:N1}s   |   Est. video bitrate: {1} kbps{2}" -f $d, $br.Video, $hint)
+    $lblInfo.Text = ("Duration: {0:N1}s   |   Est. video: {1} kbps | Audio: {2} kbps{3}" -f $d, $br.Video, $br.Audio, $hint)
 }
 
 # ---- ffmpeg run: arguments, start, progress, step ----
+function Get-VideoScaleFilter([int]$height) {
+    # Both dimensions are rounded down to even values for yuv420p; never upscale.
+    if ($height -eq 0) { return '-vf "scale=trunc(iw/2)*2:trunc(ih/2)*2"' }
+    if ($height -notin @(480,720,1080,1440,2160)) { throw 'Invalid video resolution.' }
+    return "-vf `"scale='trunc(iw*min(1,$height/ih)/2)*2':'trunc(min($height,ih)/2)*2'`""
+}
+
 function New-EncodeArguments([int]$pass) {
     $v   = $script:vkbps
     $fmt = $script:fmt
 
-    # Downscale to at most 720p and keep even dimensions for yuv420p.
-    if ($script:scale) { $vf = '-vf "scale=-2:''max(2,trunc(min(720,ih)/2)*2)''"' }
-    else               { $vf = '-vf "scale=trunc(iw/2)*2:trunc(ih/2)*2"' }
+    $vf = Get-VideoScaleFilter $script:resolutionHeight
 
     $acodec = if ($fmt.Kind -eq 'vp9') { 'libopus' } else { 'aac' }
     $base   = "-y -nostdin -hide_banner -nostats -loglevel error -progress `"$($script:progFile)`" -protocol_whitelist file,pipe -format_whitelist $($script:VideoDemuxers) -i `"$($script:inFile)`" $vf -pix_fmt yuv420p"
@@ -720,15 +830,16 @@ function Get-ProgressSeconds {
 }
 
 function Start-VideoRun {
-    $script:scale    = $chkScale.Checked
+    $script:resolutionHeight = Get-VideoResolution
+    $script:audioRate = Get-VideoAudioRate
     $script:duration = Get-Duration $script:inFile
     if ($script:duration -le 0) { if ($script:batchActive) { throw 'Could not read the video duration.' }; [void](Show-Msg 'Could not read the video duration. Is the file a valid video?' 'Error' 'OK' 'Warning'); return }
 
     Set-Encoder (Get-ChosenEncoder)
-    $br = Get-Bitrates $script:duration $script:targetBytes
+    $br = Get-Bitrates $script:duration $script:targetBytes $script:audioRate
     if ($br.Video -lt $script:Cfg.MinVideoKbps) {
-        if ($script:batchActive) { throw 'Target is too small for this video.' }
-        [void](Show-Msg "Target is too small for a $([int]$script:duration)s video. Increase the size." 'Error' 'OK' 'Warning'); return }
+        if ($script:batchActive) { throw 'Target is too small for this video and selected audio bitrate.' }
+        [void](Show-Msg "Target is too small for a $([int]$script:duration)s video. Increase the size or reduce the audio bitrate." 'Error' 'OK' 'Warning'); return }
     if ($br.Video -lt $script:Cfg.LowQualityKbps) {
         $msg = "At $(Format-Bytes $script:targetBytes) the video quality will be very low ($($br.Video) kbps). Continue?"
         if ($script:batchActive) { Write-Log $msg } elseif ((Show-Msg $msg 'Low quality warning' 'YesNo' 'Warning') -ne 'Yes') { return }
@@ -760,7 +871,8 @@ function Step-VideoRun {
             $fallback = Get-CpuEncoder $script:fmt.Kind
             Write-Log "Falling back to $($fallback.Name)."
             Set-Encoder $fallback
-            $br = Get-Bitrates $script:duration $script:targetBytes
+            $br = Get-Bitrates $script:duration $script:targetBytes $script:audioRate
+            if ($br.Video -lt $script:Cfg.MinVideoKbps) { throw 'Target is too small after CPU fallback.' }
             $script:vkbps = $br.Video; $script:akbps = $br.Audio
             $lblEnc.Text = "Encoder: $($fallback.Name) [fallback]"
             Start-Pass 1
@@ -787,6 +899,7 @@ function Step-VideoRun {
     $sizeBytes = (Get-Item -LiteralPath $script:outTmp -ErrorAction Stop).Length
     if ($sizeBytes -le 0) { throw 'FFmpeg produced an empty file.' }
     Publish-Output
+    Set-QueueItemResult $script:inFile $sizeBytes
     $msg = "Done: $($script:outFile)`n$(Format-Bytes $sizeBytes) (target $(Format-Bytes $script:targetBytes))"
     if ($sizeBytes -gt $script:targetBytes) { $msg += "`n`nWarning: the file is larger than the target. Try a smaller target size." }
     $wasBatch = $script:batchActive
@@ -883,6 +996,7 @@ function Complete-ImageRun([string]$how) {
     # Stage next to the final output so publication is a same-volume operation.
     Copy-Item -LiteralPath $script:imgBest -Destination $script:outTmp -ErrorAction Stop
     Publish-Output
+    Set-QueueItemResult $script:inFile $actual
     $msg = "Done: $($script:outFile)`n$(Format-Bytes $actual) (target $(Format-Bytes $script:targetBytes))`n$($script:imageEngine): $how"
     $wasBatch = $script:batchActive
     Finish $true ($msg -replace "`n", ' | ')
@@ -1407,7 +1521,6 @@ function Set-RunProgress([int]$percent) {
 # ---- 9D. Batch queue and execution ----
 function Start-Batch {
     $bytes = Get-TargetBytes
-    if ($bytes -le 0) { throw 'Enter a valid target size per file.' }
     $fmt = Get-Format
     $folder = $txtOut.Text.Trim().Trim('"')
     if ($folder) { $folder = Get-CompressionLocalPath $folder -Directory }
@@ -1417,6 +1530,8 @@ function Start-Batch {
         if ((Get-MediaKind $path) -ne $script:mode -or ($script:mode -eq 'image' -and -not (Test-ImageEngineInput $path))) { throw "Unsupported input for selected mode or engine: $path" }
         $item = Get-Item -LiteralPath $path -ErrorAction Stop
         if ($item.Length -le 0) { throw "Empty input: $path" }
+        $target = Get-EffectiveTarget $path $bytes
+        if ($target -le 0) { throw 'Set a default target size or edit the target for every file in the queue.' }
         $dir = if ($folder) { $folder } else { Get-CompressionLocalPath $item.DirectoryName -Directory }
         $stem = [IO.Path]::GetFileNameWithoutExtension($path) + '_compressed'
         $out = Join-Path $dir ($stem + $fmt.Ext)
@@ -1424,13 +1539,13 @@ function Start-Batch {
         while (($inputs -contains $out) -or ($jobs.Output -contains $out) -or (Test-Path -LiteralPath $out)) {
             $out = Join-Path $dir ($stem + '_' + $n + $fmt.Ext); $n++
         }
-        $jobs += [pscustomobject]@{ Input = $path; Output = $out }
+        $jobs += [pscustomobject]@{ Input = $path; Output = $out; TargetBytes = $target }
     }
+    foreach ($row in $script:queues[$script:mode]) { Reset-QueueItemResult $row }
     $script:batchJobs = $jobs; $script:batchIndex = 0
     $script:batchSuccess = 0; $script:batchFailed = 0
     $script:batchCancelled = $false; $script:batchActive = $true
-    $script:fmt = $fmt; $script:targetBytes = $bytes
-    foreach ($row in $script:queues[$script:mode]) { $row.Status = 'Queued' }
+    $script:fmt = $fmt
     $queueList.Items.Refresh()
     $log.Clear(); $bar.Value = 0
     Set-Busy $true
@@ -1441,6 +1556,7 @@ function Start-NextBatchFile {
     $script:batchPending = $false
     $job = $script:batchJobs[$script:batchIndex]
     $script:inFile = $job.Input; $script:outFile = $job.Output; $script:outOverwrite = $false
+    $script:targetBytes = $job.TargetBytes
     Set-QueueItemStatus $job.Input 'Compressing'
     $lblInfo.Text = "Compressing file $($script:batchIndex + 1) of $($script:batchJobs.Count)"
     Write-Log "$($lblInfo.Text): $($job.Input)"
@@ -1511,8 +1627,6 @@ $timer.Add_Tick({
 # 10. EVENTS
 # =====================================================================
 # ---- mode ----
-$rbVideo.Add_Checked({ if (-not $script:modeLock -and $rbVideo.Checked) { Set-Mode 'video' } })
-$rbImage.Add_Checked({ if (-not $script:modeLock -and $rbImage.Checked) { Set-Mode 'image' } })
 $cmbImageEngine.Add_SelectionChanged({
     if ($script:modeLock -or $script:busy) { return }
     $script:dimPath = ''; $script:dimVal = ''
@@ -1540,7 +1654,16 @@ $btnClear.Add_Click({
     $script:queues[$script:mode].Clear()
     Update-CompressionSelection
 })
-$queueList.Add_SelectionChanged({ $btnRemove.Enabled = (-not $script:busy -and $queueList.SelectedItems.Count -gt 0) })
+$queueList.Add_SelectionChanged({ $btnRemove.Enabled = (-not $script:busy -and $queueList.SelectedItems.Count -gt 0); $btnTarget.Enabled=$btnRemove.Enabled })
+$btnTarget.Add_Click({ Show-TargetEditor })
+# Routed cell-button clicks share the same editor as the toolbar action.
+$queueList.AddHandler([Windows.Controls.Primitives.ButtonBase]::ClickEvent, [Windows.RoutedEventHandler]{
+    param($sender,$eventArgs)
+    if ($eventArgs.OriginalSource -is [Windows.Controls.Button] -and $eventArgs.OriginalSource.Tag -eq 'EditTargetCell') {
+        $eventArgs.Handled = $true
+        Invoke-TargetCellEdit $eventArgs.OriginalSource
+    }
+})
 $btnLog.Add_Click({
     $logPanel.Visibility = if ($logPanel.Visibility -eq 'Visible') { 'Collapsed' } else { 'Visible' }
     $btnLog.Content = if ($logPanel.Visibility -eq 'Visible') { 'Hide log' } else { 'Show log' }
@@ -1580,6 +1703,7 @@ $btnPlus.Add_Click({
     $txtMB.Text = [string]([math]::Min($n + $step, 99999999))
 })
 $cmbUnit.Add_SelectionChanged({ Update-Info })
+$cmbVideoAudio.Add_SelectionChanged({ if (-not $script:modeLock) { Update-Info } })
 
 $txtMax.Add_TextChanged({
     $clean = $txtMax.Text -replace '\D', ''
@@ -1615,7 +1739,7 @@ $btnGo.Add_Click({
         }
 
         # ---- validate target size (box starts empty) ----
-        $bytes = Get-TargetBytes
+        $bytes = Get-EffectiveTarget $inFull (Get-TargetBytes)
         if ($bytes -le 0) {
             [void](Show-Msg "Enter a target size, for example 20 MB for a video or 500 KB for an image (maximum $($script:Cfg.MaxMB) MB)." 'Target size needed' 'OK' 'Warning')
             $txtMB.Focus(); return }
@@ -1652,6 +1776,8 @@ $btnGo.Add_Click({
         $script:outFile     = $outFull
         $script:outOverwrite = $overwrite
         $script:targetBytes = $bytes
+        Reset-QueueItemResult $script:queues[$script:mode][0]
+        $queueList.Items.Refresh()
 
         if ($script:mode -eq 'image') { Start-ImageRun } else { Start-VideoRun }
     } catch {
@@ -1677,10 +1803,6 @@ $Window.Add_Closing({
 
 # GPU detection runs after the window is visible (it takes a few seconds on some PCs).
 $Window.Add_ContentRendered({
-    if ($script:ImageEngines.Count -eq 0) {
-        $rbImage.Enabled = $false
-        $rbImage.Text    = 'Image (no engine found)'
-    }
     $lblEnc.Text = 'Encoder: detecting GPU...'
     $script:CompressionView.UpdateLayout()
     try { $script:detected = Get-BestEncoder } catch { $script:detected = $script:CpuEncoder }
@@ -1707,10 +1829,14 @@ function Test-CompressionView {
     if (-not $script:CompressionView -or $cmbFmt.Items.Count -ne $script:Formats.Count) { throw 'Compression view initialization failed.' }
     Select-CompressionMode 'image'
     if ($script:ImageEngines.Count -gt 0 -and ($cmbFmt.Items.Count -ne 3 -or -not $cmbImageEngine.Visible)) { throw 'Image compression settings failed.' }
-    if ($script:ImageEngines.Count -gt 0 -and ($chkScale.Visible -or -not $chkStrip.Visible -or -not $txtMax.Visible)) { throw 'Image-only controls failed.' }
+    if ($script:ImageEngines.Count -gt 0 -and ($videoOptions.Visible -or -not $chkStrip.Visible -or -not $txtMax.Visible)) { throw 'Image-only controls failed.' }
     Select-CompressionMode 'video'
     if ($cmbFmt.Items.Count -ne $script:Formats.Count -or $cmbImageEngine.Visible) { throw 'Video compression settings failed.' }
-    if (-not $chkScale.Visible -or $chkStrip.Visible -or $txtMax.Visible) { throw 'Video-only controls failed.' }
+    if (-not $videoOptions.Visible -or $chkStrip.Visible -or $txtMax.Visible -or $cmbResolution.Items.Count -ne 6 -or $cmbVideoAudio.Items.Count -ne 8) { throw 'Video-only controls failed.' }
+    Show-TargetEditor -ValidateUI
+    $targetCell = $queueList.View.Columns[1].CellTemplate.LoadContent()
+    if ($targetCell -isnot [Windows.Controls.Button] -or $targetCell.Tag -ne 'EditTargetCell') { throw 'Clickable target cell is missing.' }
+    if ((ConvertTo-TargetBytes '20' 'MB') -ne 20MB -or (ConvertTo-TargetBytes '500' 'KB') -ne 500KB -or (ConvertTo-TargetBytes '0' 'MB') -ne 0) { throw 'Target size validation failed.' }
     $oldHevc = $script:detectedHevc
     try {
         $script:detectedHevc = $script:HevcCpuEncoder

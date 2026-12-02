@@ -1,5 +1,5 @@
 #define AppName "MediaForge"
-#define AppVersion "2.2.0"
+#define AppVersion "2.3.0"
 #define Publisher "Whitepumpkin24"
 
 ; 01 | Installer configuration

@@ -1,4 +1,4 @@
-# MediaForge 2.2.0
+# MediaForge 2.3.0
 
 **Transform your media.** An offline Windows desktop toolkit from Whitepumpkin24, combining the original MediaMorph converter and Video and Image Compressor in the same dark WPF interface.
 
@@ -6,7 +6,7 @@
 
 | Tool | Features |
 | --- | --- |
-| Video compressor (FFmpeg) | Per-file target size in MB or KB; H.264 or H.265 (HEVC) in MP4, MKV or MOV; VP9 in WebM; NVIDIA NVENC, Intel Quick Sync and AMD AMF detection per codec; CPU fallback and optional forced CPU; optional 720p downscaling; two-pass CPU encoding. |
+| Video compressor (FFmpeg) | Per-file target size in MB or KB; H.264 or H.265 (HEVC) in MP4, MKV or MOV; VP9 in WebM; NVIDIA NVENC, Intel Quick Sync and AMD AMF detection per codec; CPU fallback and optional forced CPU; selectable maximum height (Original, 480p, 720p, 1080p, 1440p, 2160p); automatic or manual audio bitrate; two-pass CPU encoding. |
 | Image compressor (ImageMagick / CaesiumCLT) | Per-file target size; JPG, WebP, PNG output; adaptive quality and resolution; metadata removal; compatible ICC profiles; optional maximum dimensions and selectable engine. |
 | Media converter (FFmpeg) | MP4, MKV, MOV, WebM, AVI, MP3, WAV, FLAC, AAC, OGG and M4A; audio extraction; audio-to-video with black background, waveform or JPG/PNG cover; audio bitrate and video height controls; optional metadata removal. |
 
@@ -14,7 +14,13 @@ All three tools use a visible file queue with Add files, Remove selected, Clear 
 
 H.264 remains the default for broad playback compatibility. H.265 can provide better compression efficiency at the same target size, but playback support varies by device and software. H.265 uses libx265 for CPU two-pass encoding and compatible HEVC GPU encoders when available; fallback retains H.265 rather than changing the selected codec.
 
+### Advanced compression controls
+
+Set a default target size for the queue, or select one or more files and click **Edit target** to override their target individually. Clicking a target value in the queue opens the same editor for that file only. Use **Use default** to clear an override. The queue displays original size, compressed size, and percentage saved (negative if the output is larger). Video maximum height never upscales the source; Original retains its dimensions subject to even encoder dimensions. Automatic audio bitrate uses 64 or 128 kbps based on the total bitrate budget, or select 64-320 kbps manually. The selected audio rate is deducted from the video bitrate budget, so very small targets may require a lower audio bitrate or larger target.
+
 Select a tool using the navigation buttons at the top. MediaForge opens on Video Compressor on first launch and remembers the last active tool after a normal exit. Finish or cancel an active operation before switching tools. Each tool retains its own settings and processing logic.
+
+Queue columns can be resized in all three tools: drag the divider at the right edge of a column header, or double-click it to fit the contents. Hover over a truncated filename to see its full name.
 
 ## Security and processing limits
 
@@ -77,7 +83,7 @@ Double-click `MediaForge.bat` or `MediaForge.vbs` after adding dependencies. Alt
 powershell.exe -NoProfile -STA -File .\MediaForge.ps1
 ```
 
-Compile `MediaForge.iss` with Inno Setup to build `Installer\MediaForge-Setup-2.2.0.exe`. Setup retains the original MediaMorph per-user installation identity and optional execution-policy confirmation, without changing policy automatically or bypassing managed policy. The older Video and Image Compressor remains a separate installation and can be uninstalled independently.
+Compile `MediaForge.iss` with Inno Setup to build `Installer\MediaForge-Setup-2.3.0.exe`. Setup retains the original MediaMorph per-user installation identity and optional execution-policy confirmation, without changing policy automatically or bypassing managed policy. The older Video and Image Compressor remains a separate installation and can be uninstalled independently.
 
 The installer shows the agreement and includes third-party documentation. Before public distribution, confirm the exact corresponding source and obligations of the specific bundled FFmpeg build; see `THIRD-PARTY-NOTICES.txt`.
 

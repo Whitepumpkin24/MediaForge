@@ -1,6 +1,6 @@
 #requires -Version 5.1
 <#
-    MediaForge 2.2.0 | Whitepumpkin24
+    MediaForge 2.3.0 | Whitepumpkin24
     Windows PowerShell / WPF / FFmpeg. No elevation or network access required.
 #>
 
@@ -11,7 +11,7 @@ $ErrorActionPreference = 'Stop'
 # 01 | Configuration and format profiles
 # ============================================================================
 $script:Root = $PSScriptRoot
-$script:AppVersion = [version]'2.2.0'
+$script:AppVersion = [version]'2.3.0'
 $script:FFmpeg = Join-Path $script:Root 'tools\ffmpeg.exe'
 $script:FFprobe = Join-Path $script:Root 'tools\ffprobe.exe'
 $script:Formats = @('mp4','mkv','mov','webm','avi','mp3','wav','flac','aac','ogg','m4a')
@@ -179,7 +179,7 @@ if ($SelfTest) {
 Add-Type -AssemblyName PresentationFramework,PresentationCore,WindowsBase,System.Windows.Forms
 if ([Threading.Thread]::CurrentThread.ApartmentState -ne 'STA') { throw 'Launch with Windows PowerShell -STA.' }
 [xml]$xaml = @'
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="MediaForge 2.2.0" Width="900" Height="760" MinWidth="760" MinHeight="700" WindowStartupLocation="CenterScreen" Background="#10151F" Foreground="#E6EAF2" FontFamily="Segoe UI" FontSize="13" AllowDrop="True">
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="MediaForge 2.3.0" Width="900" Height="760" MinWidth="760" MinHeight="700" WindowStartupLocation="CenterScreen" Background="#10151F" Foreground="#E6EAF2" FontFamily="Segoe UI" FontSize="13" AllowDrop="True">
  <Window.Resources>
   <!-- Modern hover cards for format explanations and existing help tips. -->
   <Style TargetType="ToolTip">
@@ -210,7 +210,23 @@ if ([Threading.Thread]::CurrentThread.ApartmentState -ne 'STA') { throw 'Launch 
   </Style>
   <!-- Modern checkbox and queue header/selection. -->
   <Style TargetType="CheckBox"><Setter Property="Foreground" Value="#E6EAF2"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox"><StackPanel Orientation="Horizontal"><Border x:Name="box" Width="18" Height="18" Background="#111927" BorderBrush="#51637B" BorderThickness="1" CornerRadius="5" VerticalAlignment="Center"><Path x:Name="mark" Data="M 3 8 L 7 12 L 14 4" Stroke="#10151F" StrokeThickness="2" Visibility="Collapsed" Stretch="Uniform" Margin="3"/></Border><ContentPresenter Margin="8,0,0,0" VerticalAlignment="Center"/></StackPanel><ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="box" Property="Background" Value="#38BDF8"/><Setter TargetName="box" Property="BorderBrush" Value="#38BDF8"/><Setter TargetName="mark" Property="Visibility" Value="Visible"/></Trigger><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="box" Property="BorderBrush" Value="#38BDF8"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.5"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
-  <Style TargetType="GridViewColumnHeader"><Setter Property="Background" Value="#202D40"/><Setter Property="Foreground" Value="#A9BCD4"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Padding" Value="11,9"/><Setter Property="HorizontalContentAlignment" Value="Left"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="GridViewColumnHeader"><Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/></Border></ControlTemplate></Setter.Value></Setter></Style>
+  <!-- Keep WPF's native column-resizing gripper while styling it for the dark theme. -->
+  <Style TargetType="GridViewColumnHeader">
+   <Setter Property="Background" Value="#202D40"/><Setter Property="Foreground" Value="#A9BCD4"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Padding" Value="11,9"/><Setter Property="HorizontalContentAlignment" Value="Left"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="GridViewColumnHeader">
+    <Grid Background="{TemplateBinding Background}">
+     <Border Padding="{TemplateBinding Padding}" ClipToBounds="True"><ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/></Border>
+     <Thumb x:Name="PART_HeaderGripper" Width="10" HorizontalAlignment="Right" Cursor="SizeWE" ToolTip="Drag to resize; double-click to fit">
+      <Thumb.Style><Style TargetType="Thumb"><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Thumb">
+       <Grid Background="Transparent"><Border x:Name="Divider" Width="1" HorizontalAlignment="Center" Margin="0,5" Background="#40536B" CornerRadius="1"/></Grid>
+       <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Divider" Property="Background" Value="#38BDF8"/><Setter TargetName="Divider" Property="Width" Value="2"/></Trigger><Trigger Property="IsDragging" Value="True"><Setter TargetName="Divider" Property="Background" Value="#38BDF8"/><Setter TargetName="Divider" Property="Width" Value="2"/></Trigger></ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter></Style></Thumb.Style>
+     </Thumb>
+    </Grid>
+    <ControlTemplate.Triggers><Trigger Property="Role" Value="Padding"><Setter TargetName="PART_HeaderGripper" Property="Visibility" Value="Collapsed"/></Trigger><Trigger Property="Role" Value="Floating"><Setter TargetName="PART_HeaderGripper" Property="Visibility" Value="Collapsed"/></Trigger></ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <DataTemplate x:Key="QueueFileNameTemplate"><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/></DataTemplate>
   <Style TargetType="ProgressBar"><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ProgressBar"><Border Background="{TemplateBinding Background}" CornerRadius="3" ClipToBounds="True"><Grid x:Name="PART_Track"><Border x:Name="PART_Indicator" Background="{TemplateBinding Foreground}" HorizontalAlignment="Left" CornerRadius="3"/></Grid></Border><ControlTemplate.Triggers><Trigger Property="IsIndeterminate" Value="True"><Setter TargetName="PART_Indicator" Property="Opacity" Value="0.65"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
   <Style TargetType="ListViewItem"><Setter Property="Foreground" Value="#E6EAF2"/><Setter Property="Padding" Value="10,8"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListViewItem"><Border x:Name="item" Background="Transparent" CornerRadius="6" Padding="{TemplateBinding Padding}" Margin="0,2"><GridViewRowPresenter Content="{TemplateBinding Content}" Columns="{Binding View.Columns,RelativeSource={RelativeSource AncestorType=ListView}}"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="item" Property="Background" Value="#223146"/></Trigger><Trigger Property="IsSelected" Value="True"><Setter TargetName="item" Property="Background" Value="#1C425D"/></Trigger><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="item" Property="BorderBrush" Value="#38BDF8"/><Setter TargetName="item" Property="BorderThickness" Value="1"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
   <Style TargetType="TextBlock"><Setter Property="VerticalAlignment" Value="Center"/></Style>
@@ -221,7 +237,7 @@ if ([Threading.Thread]::CurrentThread.ApartmentState -ne 'STA') { throw 'Launch 
  <Grid x:Name="ConverterView" Margin="22" Visibility="Collapsed"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*" MinHeight="100"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
   <StackPanel><TextBlock Text="MEDIAFORGE" FontSize="11" FontWeight="Bold" Foreground="#38BDF8"/><TextBlock Text="Transform your media." FontSize="29" FontWeight="SemiBold" Margin="0,4,0,0"/><TextBlock Text="Audio &amp; Video Converter  &#x2022;  Offline  &#x2022;  FFmpeg" Foreground="#9AADC4" Margin="0,5,0,12"/></StackPanel>
   <WrapPanel Grid.Row="1" Margin="0,0,0,12"><Button x:Name="Add" Content="+ Add files" ToolTip="Choose multiple audio or video files"/><Button x:Name="Remove" Content="Remove selected"/><Button x:Name="Clear" Content="Clear queue"/><TextBlock x:Name="Count" Text="0 files" Foreground="#9AADC4"/></WrapPanel>
-  <Border Grid.Row="2" Background="#172130" CornerRadius="10" Padding="10"><Grid><ListView x:Name="Files" Background="#172130" Foreground="#E6EAF2" BorderThickness="0" SelectionMode="Extended" ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto"><ListView.View><GridView><GridViewColumn Header="FILE NAME" Width="340" DisplayMemberBinding="{Binding Name}"/><GridViewColumn Header="STATUS" Width="240" DisplayMemberBinding="{Binding Status}"/></GridView></ListView.View></ListView><Grid Margin="0,36,0,0" IsHitTestVisible="False"><StackPanel x:Name="EmptyQueue" HorizontalAlignment="Center" VerticalAlignment="Center"><StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><TextBlock Text="&#x2295;" FontSize="19" Foreground="#38BDF8" Margin="0,0,8,0"/><TextBlock Text="Drop media files here" FontSize="16" FontWeight="SemiBold"/></StackPanel><TextBlock Text="or choose Add files to build your queue" FontSize="12" Foreground="#9AADC4" HorizontalAlignment="Center" Margin="0,3,0,0"/></StackPanel></Grid></Grid></Border>
+  <Border Grid.Row="2" Background="#172130" CornerRadius="10" Padding="10"><Grid><ListView x:Name="Files" Background="#172130" Foreground="#E6EAF2" BorderThickness="0" SelectionMode="Extended" ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto"><ListView.View><GridView><GridViewColumn Header="FILE NAME" Width="340" CellTemplate="{StaticResource QueueFileNameTemplate}"/><GridViewColumn Header="STATUS" Width="240" DisplayMemberBinding="{Binding Status}"/></GridView></ListView.View></ListView><Grid Margin="0,36,0,0" IsHitTestVisible="False"><StackPanel x:Name="EmptyQueue" HorizontalAlignment="Center" VerticalAlignment="Center"><StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><TextBlock Text="&#x2295;" FontSize="19" Foreground="#38BDF8" Margin="0,0,8,0"/><TextBlock Text="Drop media files here" FontSize="16" FontWeight="SemiBold"/></StackPanel><TextBlock Text="or choose Add files to build your queue" FontSize="12" Foreground="#9AADC4" HorizontalAlignment="Center" Margin="0,3,0,0"/></StackPanel></Grid></Grid></Border>
   <Border Grid.Row="3" Background="#172130" CornerRadius="10" Padding="13" Margin="0,12,0,12"><StackPanel>
    <WrapPanel><StackPanel><TextBlock Text="OUTPUT FORMAT" Foreground="#9AADC4" FontSize="10"/><ComboBox x:Name="Format"/></StackPanel><StackPanel><TextBlock Text="AUDIO BITRATE" Foreground="#9AADC4" FontSize="10"/><ComboBox x:Name="Bitrate"/></StackPanel><StackPanel><TextBlock Text="VIDEO HEIGHT" Foreground="#9AADC4" FontSize="10"/><ComboBox x:Name="Height"/></StackPanel><StackPanel><TextBlock Text="AUDIO TO VIDEO" Foreground="#9AADC4" FontSize="10"/><ComboBox x:Name="Visual"/></StackPanel><CheckBox x:Name="Metadata" Content="Remove metadata" VerticalAlignment="Bottom" Foreground="#E6EAF2" Margin="0,0,0,6"/></WrapPanel>
    <DockPanel Margin="0,12,0,0" Height="38"><Button x:Name="CoverButton" DockPanel.Dock="Right" Content="Cover image"/><Button x:Name="CoverClear" DockPanel.Dock="Right" Content="Clear cover"/><TextBox x:Name="Cover" IsReadOnly="True" ToolTip="Optional JPG or PNG used for audio-to-video"/></DockPanel>
