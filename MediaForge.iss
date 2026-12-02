@@ -1,5 +1,6 @@
 #define AppName "MediaForge"
-#define AppVersion "2.3.0"
+#define AppVersion "2.3.1"
+#define AppUserModelID "Whitepumpkin24.MediaForge"
 #define Publisher "Whitepumpkin24"
 
 ; 01 | Installer configuration
@@ -53,8 +54,8 @@ Source: "tools\source\*"; DestDir: "{app}\tools\source"; Flags: ignoreversion re
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
 [Icons]
-Name: "{group}\MediaForge"; Filename: "{sys}\wscript.exe"; Parameters: """{app}\MediaForge.vbs"""; WorkingDir: "{app}"; IconFilename: "{app}\MediaForge.ico"
-Name: "{userdesktop}\MediaForge"; Filename: "{sys}\wscript.exe"; Parameters: """{app}\MediaForge.vbs"""; WorkingDir: "{app}"; IconFilename: "{app}\MediaForge.ico"; Tasks: desktopicon
+Name: "{group}\MediaForge"; Filename: "{sys}\wscript.exe"; Parameters: """{app}\MediaForge.vbs"""; WorkingDir: "{app}"; IconFilename: "{app}\MediaForge.ico"; AppUserModelID: "{#AppUserModelID}"
+Name: "{userdesktop}\MediaForge"; Filename: "{sys}\wscript.exe"; Parameters: """{app}\MediaForge.vbs"""; WorkingDir: "{app}"; IconFilename: "{app}\MediaForge.ico"; AppUserModelID: "{#AppUserModelID}"; Tasks: desktopicon
 Name: "{group}\Third-party notices"; Filename: "{app}\THIRD-PARTY-NOTICES.txt"
 [Run]
 Filename: "{sys}\wscript.exe"; Parameters: """{app}\MediaForge.vbs"""; Description: "Launch MediaForge"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent; Check: CanLaunchMediaForge

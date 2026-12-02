@@ -1,4 +1,4 @@
-MEDIAFORGE 2.3.0 - THIRD-PARTY NOTICES
+MEDIAFORGE 2.3.1 - THIRD-PARTY NOTICES
 Publisher: Whitepumpkin24
 
 MediaForge invokes separate, unmodified command-line executables. Each program and its bundled components retain their respective licenses.

@@ -1,6 +1,6 @@
 #requires -Version 5.1
 <#
-    MediaForge 2.3.0 | Whitepumpkin24
+    MediaForge 2.3.1 | Whitepumpkin24
     Windows PowerShell / WPF / FFmpeg. No elevation or network access required.
 #>
 
@@ -11,7 +11,8 @@ $ErrorActionPreference = 'Stop'
 # 01 | Configuration and format profiles
 # ============================================================================
 $script:Root = $PSScriptRoot
-$script:AppVersion = [version]'2.3.0'
+$script:AppVersion = [version]'2.3.1'
+$script:AppUserModelID = 'Whitepumpkin24.MediaForge'
 $script:FFmpeg = Join-Path $script:Root 'tools\ffmpeg.exe'
 $script:FFprobe = Join-Path $script:Root 'tools\ffprobe.exe'
 $script:Formats = @('mp4','mkv','mov','webm','avi','mp3','wav','flac','aac','ogg','m4a')
@@ -178,8 +179,26 @@ if ($SelfTest) {
 # ============================================================================
 Add-Type -AssemblyName PresentationFramework,PresentationCore,WindowsBase,System.Windows.Forms
 if ([Threading.Thread]::CurrentThread.ApartmentState -ne 'STA') { throw 'Launch with Windows PowerShell -STA.' }
+# Register the stable application identity before creating any windows.
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class MediaForgeShellIdentity {
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    public static extern int SetCurrentProcessExplicitAppUserModelID(string appId);
+    [DllImport("shell32.dll", ExactSpelling = true)]
+    private static extern int GetCurrentProcessExplicitAppUserModelID(out IntPtr appId);
+    public static string GetIdentity() {
+        IntPtr value;
+        Marshal.ThrowExceptionForHR(GetCurrentProcessExplicitAppUserModelID(out value));
+        try { return Marshal.PtrToStringUni(value); }
+        finally { Marshal.FreeCoTaskMem(value); }
+    }
+}
+'@
+[Runtime.InteropServices.Marshal]::ThrowExceptionForHR([MediaForgeShellIdentity]::SetCurrentProcessExplicitAppUserModelID($script:AppUserModelID))
 [xml]$xaml = @'
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="MediaForge 2.3.0" Width="900" Height="760" MinWidth="760" MinHeight="700" WindowStartupLocation="CenterScreen" Background="#10151F" Foreground="#E6EAF2" FontFamily="Segoe UI" FontSize="13" AllowDrop="True">
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="MediaForge 2.3.1" Width="900" Height="760" MinWidth="760" MinHeight="700" WindowStartupLocation="CenterScreen" Background="#10151F" Foreground="#E6EAF2" FontFamily="Segoe UI" FontSize="13" AllowDrop="True">
  <Window.Resources>
   <!-- Modern hover cards for format explanations and existing help tips. -->
   <Style TargetType="ToolTip">
@@ -561,6 +580,7 @@ $script:UpdateButton.Add_Click({
 # 11 | Interface validation and application lifecycle
 # ============================================================================
 if ($ValidateUI) {
+    if ([MediaForgeShellIdentity]::GetIdentity() -cne $script:AppUserModelID -or -not $script:Window.Icon) { throw 'Taskbar identity or application icon validation failed.' }
     Test-MediaForgeUpdater
     Show-MediaForgeUpdater $script:Window $script:AppVersion -ValidateUI
     if (-not $script:UpdateButton) { throw 'Update button is missing.' }

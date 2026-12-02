@@ -35,7 +35,7 @@ function New-UpdateClient {
     $handler.AllowAutoRedirect = $false
     $client = New-Object Net.Http.HttpClient($handler)
     $client.Timeout = [TimeSpan]::FromMinutes(10)
-    $client.DefaultRequestHeaders.UserAgent.ParseAdd('MediaForge-Updater/2.3.0')
+    $client.DefaultRequestHeaders.UserAgent.ParseAdd('MediaForge-Updater/2.3.1')
     return $client
 }
 
