@@ -1,0 +1,12 @@
+*.exe
+Installer/
+tools/source/
+*.part
+*.old
+*.log
+*.progress
+vc_*/
+test-media-*/
+mf-image-*/
+.env
+.env.*

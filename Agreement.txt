@@ -1,0 +1,22 @@
+MEDIAFORGE 2.4.0 - SOFTWARE USE AGREEMENT
+Publisher: Whitepumpkin24
+
+1. SOFTWARE PURPOSE
+MediaForge combines video compression, image compression, image conversion, and audio/video conversion in one Windows application. It is a personal project written with AI assistance. Only process media you have the right to use. Keep backups and verify output quality and metadata before deleting original files.
+
+2. THIRD-PARTY SOFTWARE
+MediaForge uses separate, unmodified command-line programs: FFmpeg and FFprobe for video compression and media conversion; ImageMagick and CaesiumCLT for image compression and conversion. Each retains its own licensing terms. See THIRD-PARTY-NOTICES.txt and the original license and documentation files in the tools directory. FFmpeg source and licensing information: https://ffmpeg.org/ and https://ffmpeg.org/legal.html. Refer to the notices for the build provider and matching source information. MediaForge is independent and is not endorsed by these projects.
+
+3. LOCAL ERROR LOGS
+Unexpected compression errors may be recorded locally in %LOCALAPPDATA%\MediaForge\error.log, including file paths and diagnostic details. Logs rotate at 5 MB with up to three older backups. The application does not automatically upload these logs.
+
+4. OPTIONAL UPDATES
+The Check for updates feature connects to the public Whitepumpkin24/MediaForge GitHub release service only when requested by the user. It retrieves release metadata and, after confirmation, downloads a verified installer. Media files and local diagnostic logs are not sent. The normal installer wizard opens only after the user chooses to update; unsigned installers require additional confirmation. Media processing does not require an internet connection.
+
+5. THIRD-PARTY RIGHTS
+This agreement does not supersede, restrict, or modify rights granted under any applicable open-source license. The application code is provided under its own MIT license.
+
+6. WARRANTY AND LIABILITY
+MediaForge is provided as-is, without warranty to the extent permitted by applicable law. The author is not responsible for data loss, damaged files or other problems resulting from use to the extent permitted by applicable law. Nothing in this agreement limits rights that cannot lawfully be waived. The application source is readable PowerShell and is published by Whitepumpkin24: https://github.com/Whitepumpkin24.
+
+By proceeding, you acknowledge this software use agreement and the third-party licensing notice.
