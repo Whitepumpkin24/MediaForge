@@ -1,6 +1,6 @@
 #requires -Version 5.1
 <#
-    MediaForge 2.4.2 | Whitepumpkin24
+    MediaForge 2.5.0 | Whitepumpkin24
     Windows PowerShell / WPF / FFmpeg. No elevation or network access required.
 #>
 
@@ -11,7 +11,7 @@ $ErrorActionPreference = 'Stop'
 # 01 | Configuration and format profiles
 # ============================================================================
 $script:Root = $PSScriptRoot
-$script:AppVersion = [version]'2.4.2'
+$script:AppVersion = [version]'2.5.0'
 $script:AppUserModelID = 'Whitepumpkin24.MediaForge'
 $script:FFmpeg = Join-Path $script:Root 'tools\ffmpeg.exe'
 $script:FFprobe = Join-Path $script:Root 'tools\ffprobe.exe'
@@ -78,10 +78,64 @@ function Get-UniqueOutput([string]$Source, [string]$Folder, [string]$Extension) 
     throw 'Could not find an unused output name.'
 }
 
+# Converter destinations remain folders internally. A single-item queue shows
+# the proposed or completed filename without changing the batch destination.
+function Get-ConversionOutputFolder($Control) {
+    if ($Control.IsReadOnly) { return [string]$Control.Tag }
+    return [string]$Control.Text
+}
+function Set-ConversionOutputFolder($Control,[string]$Folder) {
+    $Control.Tag = $Folder
+    if (-not $Control.IsReadOnly) { $Control.Text = $Folder }
+}
+function Get-ConversionCompletedFile($Control,$Queue,[string]$Extension,[string]$PathProperty) {
+    if ($Queue.Count -ne 1 -or $Queue[0].Status -ne 'Completed') { return '' }
+    try {
+        $folder = Get-LocalPath (Get-ConversionOutputFolder $Control) -Directory
+        $path = Get-LocalPath ([string]$Queue[0].$PathProperty)
+        if ([IO.Path]::GetDirectoryName($path).TrimEnd('\','/') -ieq $folder.TrimEnd('\','/') -and [IO.Path]::GetExtension($path) -ieq ".$Extension") { return $path }
+    } catch {}
+    return ''
+}
+function Update-ConversionOutputDisplay($Control,$Queue,[string]$Extension,[string]$PathProperty) {
+    $folder = Get-ConversionOutputFolder $Control
+    $Control.Tag = $folder
+    $single = $Queue.Count -eq 1
+    $modeChanged = $Control.IsReadOnly -ne $single
+    $Control.IsReadOnly = $single
+    $display = $folder
+    if ($single -and $Extension) {
+        try {
+            $completed = Get-ConversionCompletedFile $Control $Queue $Extension $PathProperty
+            $display = if ($completed) { $completed } else { Get-UniqueOutput $Queue[0].Path (Get-LocalPath $folder -Directory) $Extension }
+        } catch {}
+    }
+    $textChanged = $Control.Text -cne $display
+    if ($textChanged) { $Control.Text = $display }
+    if ($modeChanged -or $textChanged -or $Control.ToolTip -isnot [Windows.Controls.ToolTip]) {
+        $Control.ToolTip = New-HelpTip $(if ($single) { 'Output file' } else { 'Output folder' }) $(if ($single) { "$display`nUse Output folder to change the destination." } else { 'Choose a local output folder.' })
+    }
+}
+
+function Test-ConversionOutputDisplay {
+    $folder = Get-LocalPath $script:Root -Directory
+    $control = New-Object Windows.Controls.TextBox
+    $control.Text = $folder
+    $source = Join-Path $folder 'MediaForge.png'
+    $row = [pscustomobject]@{Path=$source;Status='Queued';OutputPath=''}
+    Update-ConversionOutputDisplay $control @($row) 'png' 'OutputPath'
+    if (-not $control.IsReadOnly -or (Get-ConversionOutputFolder $control) -ne $folder -or $control.Text -ne (Get-UniqueOutput $source $folder 'png')) { throw 'Single-file output preview failed.' }
+    Update-ConversionOutputDisplay $control @($row,$row) 'png' 'OutputPath'
+    if ($control.IsReadOnly -or $control.Text -ne $folder) { throw 'Batch output folder display failed.' }
+    $row.Status = 'Completed'; $row.OutputPath = $source
+    Update-ConversionOutputDisplay $control @($row) 'png' 'OutputPath'
+    if ($control.Text -ne $source -or (Get-ConversionCompletedFile $control @($row) 'png' 'OutputPath') -ne $source) { throw 'Completed output display failed.' }
+}
+
 # ============================================================================
 # 03 | Media process execution (no shell; fixed local executables)
 # ============================================================================
-function Start-Engine([string]$Executable, [string[]]$Arguments) {
+function Start-Engine([string]$Executable, [string[]]$Arguments, [byte[]]$InputBytes) {
     $info = New-Object Diagnostics.ProcessStartInfo
     $info.FileName = Get-LocalPath $Executable
     $info.Arguments = ($Arguments | ForEach-Object { Quote-Argument $_ }) -join ' '
@@ -89,15 +143,42 @@ function Start-Engine([string]$Executable, [string[]]$Arguments) {
     $info.CreateNoWindow = $true
     $info.RedirectStandardOutput = $true
     $info.RedirectStandardError = $true
+    $info.RedirectStandardInput = $null -ne $InputBytes
     $info.WorkingDirectory = $script:Root
     $process = New-Object Diagnostics.Process
     $process.StartInfo = $info
-    if (-not $process.Start()) { throw 'Could not start media engine.' }
+    try { if (-not $process.Start()) { throw 'Could not start media engine.' } } catch { $process.Dispose(); throw }
     $now = [DateTime]::UtcNow
-    return [pscustomobject]@{ Process=$process; Out=$process.StandardOutput.ReadToEndAsync(); Error=$process.StandardError.ReadToEndAsync(); Started=$now; LastProgressAt=$now; LastProgress=-1.0 }
+    $job = [pscustomobject]@{ Process=$process; Out=$process.StandardOutput.ReadToEndAsync(); Error=$process.StandardError.ReadToEndAsync(); Started=$now; LastProgressAt=$now; LastProgress=-1.0; InputTask=$null; InputStream=$null; InputError='' }
+    if ($null -ne $InputBytes) {
+        try {
+            $job.InputStream = $process.StandardInput.BaseStream
+            $job.InputTask = $job.InputStream.WriteAsync($InputBytes,0,$InputBytes.Length)
+        } catch {
+            Stop-EngineJob $job
+            Close-EngineJob $job; throw
+        }
+    }
+    return $job
+}
+function Stop-EngineJob($Job) {
+    if ($Job -and -not $Job.Process.HasExited) { try { $Job.Process.Kill() } catch {} }
+}
+function Complete-EngineInput($Job) {
+    if (-not $Job.InputTask -or -not $Job.InputTask.IsCompleted) { return }
+    try { $Job.InputTask.GetAwaiter().GetResult() }
+    catch { $Job.InputError = 'Could not send the prepared SVG to ImageMagick.'; Stop-EngineJob $Job }
+    finally {
+        if ($Job.InputStream) { try { $Job.InputStream.Dispose() } catch {} }
+        $Job.InputStream=$null; $Job.InputTask=$null
+    }
+}
+function Close-EngineJob($Job) {
+    if ($Job.InputStream) { try { $Job.InputStream.Dispose() } catch {} }
+    $Job.Process.Dispose()
 }
 function Stop-Engine {
-    if ($script:Engine -and -not $script:Engine.Process.HasExited) { try { $script:Engine.Process.Kill() } catch {} }
+    Stop-EngineJob $script:Engine
 }
 function Get-EngineResult {
     $job = $script:Engine
@@ -105,7 +186,7 @@ function Get-EngineResult {
     try {
         if (-not $job.Out.Wait(1000) -or -not $job.Error.Wait(1000)) { throw 'Engine output timed out.' }
         return [pscustomobject]@{ Code=$job.Process.ExitCode; Out=$job.Out.Result; Error=$job.Error.Result }
-    } finally { $job.Process.Dispose(); $script:Engine = $null }
+    } finally { Close-EngineJob $job; $script:Engine = $null }
 }
 function Get-ProbeArguments([string]$Path) {
     return @('-v','error','-protocol_whitelist','file,pipe','-format_whitelist',$script:Demuxers,'-show_entries','format=duration:stream=codec_type,width,height:stream_disposition=attached_pic','-of','json','-i',$Path)
@@ -198,7 +279,7 @@ public static class MediaForgeShellIdentity {
 '@
 [Runtime.InteropServices.Marshal]::ThrowExceptionForHR([MediaForgeShellIdentity]::SetCurrentProcessExplicitAppUserModelID($script:AppUserModelID))
 [xml]$xaml = @'
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="MediaForge 2.4.2" Width="900" Height="760" MinWidth="760" MinHeight="700" WindowStartupLocation="CenterScreen" Background="#10151F" Foreground="#E6EAF2" FontFamily="Segoe UI" FontSize="13" AllowDrop="True">
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="MediaForge 2.5.0" Width="900" Height="760" MinWidth="760" MinHeight="700" WindowStartupLocation="CenterScreen" Background="#10151F" Foreground="#E6EAF2" FontFamily="Segoe UI" FontSize="13" AllowDrop="True">
  <Window.Resources>
   <!-- Modern hover cards for format explanations and existing help tips. -->
   <Style TargetType="ToolTip">
@@ -251,7 +332,7 @@ public static class MediaForgeShellIdentity {
   <Style TargetType="TextBlock"><Setter Property="VerticalAlignment" Value="Center"/></Style>
  </Window.Resources>
  <DockPanel LastChildFill="True">
-  <Border DockPanel.Dock="Top" Background="#172130" Padding="22,12"><DockPanel LastChildFill="True"><Button x:Name="CheckUpdates" DockPanel.Dock="Right" Content="Check for updates" ToolTip="Manually check GitHub Releases for a newer MediaForge version"/><WrapPanel><Button x:Name="NavVideo" Content="Video compressor" Background="#0877B5"/><Button x:Name="NavImage" Content="Image compressor"/><Button x:Name="NavImageConvert" Content="Image converter"/><Button x:Name="NavConvert" Content="Media converter"/></WrapPanel></DockPanel></Border>
+  <Border DockPanel.Dock="Top" Background="#172130" Padding="22,12"><DockPanel LastChildFill="True"><Button x:Name="CheckUpdates" DockPanel.Dock="Right" Content="Check for updates" ToolTip="Manually check GitHub Releases for a newer MediaForge version"/><WrapPanel><Button x:Name="NavVideo" Content="Video compressor" Background="#0877B5"/><Button x:Name="NavImage" Content="Image compressor"/><Button x:Name="NavImageConvert" Content="Image converter"/><Button x:Name="NavSvgConvert" Content="SVG converter"/><Button x:Name="NavConvert" Content="Media converter"/></WrapPanel></DockPanel></Border>
   <Grid><ContentControl x:Name="CompressionHost" Visibility="Visible" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
   <Grid x:Name="ImageConverterView" Margin="22" Visibility="Collapsed">
    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*" MinHeight="100"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
@@ -264,6 +345,20 @@ public static class MediaForgeShellIdentity {
     <DockPanel Margin="0,8,0,0" Height="38"><Button x:Name="ICBrowse" DockPanel.Dock="Right" Content="Output folder"/><TextBox x:Name="ICOutput"/></DockPanel>
    </StackPanel></Border>
    <StackPanel Grid.Row="4"><TextBlock x:Name="ICStatus" Text="Ready. Drop images to begin." Foreground="#9AADC4" TextWrapping="Wrap"/><ProgressBar x:Name="ICProgress" Height="6" Margin="0,8,0,12" Minimum="0" Maximum="100" Foreground="#38BDF8" Background="#263449"/><WrapPanel><Button x:Name="ICStart" Content="Convert queue" Background="#0877B5"/><Button x:Name="ICCancel" Content="Cancel" IsEnabled="False"/><Button x:Name="ICOpen" Content="Open output"/></WrapPanel></StackPanel>
+  </Grid>
+  <Grid x:Name="SvgConverterView" Margin="22" Visibility="Collapsed">
+   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*" MinHeight="100"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+   <StackPanel><TextBlock Text="MEDIAFORGE" FontSize="11" FontWeight="Bold" Foreground="#38BDF8"/><TextBlock Text="Convert your vectors." FontSize="29" FontWeight="SemiBold" Margin="0,4,0,0"/><TextBlock x:Name="VCSubtitle" Text="Vector to image  &#x2022;  ImageMagick  &#x2022;  Offline batch conversion" Foreground="#9AADC4" Margin="0,5,0,12"/></StackPanel>
+   <WrapPanel Grid.Row="1" Margin="0,0,0,12"><Button x:Name="VCAdd" Content="+ Add files"/><Button x:Name="VCRemove" Content="Remove selected"/><Button x:Name="VCClear" Content="Clear queue"/><Button x:Name="VCPreview" Content="Preview" Visibility="Collapsed" IsEnabled="False"/><TextBlock x:Name="VCCount" Text="0 files" Foreground="#9AADC4"/></WrapPanel>
+   <Border Grid.Row="2" Background="#172130" CornerRadius="10" Padding="10"><Grid><ListView x:Name="VCFiles" Background="#172130" Foreground="#E6EAF2" BorderThickness="0" SelectionMode="Extended" ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto"><ListView.View><GridView><GridViewColumn Header="FILE NAME" Width="340" CellTemplate="{StaticResource QueueFileNameTemplate}"/><GridViewColumn Header="STATUS" Width="300" DisplayMemberBinding="{Binding Status}"/></GridView></ListView.View></ListView><StackPanel x:Name="VCEmpty" IsHitTestVisible="False" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,36,0,0"><TextBlock x:Name="VCDropHint" Text="Drop SVG or SVGZ files here" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center"/><TextBlock Text="or choose Add files to build your queue" Foreground="#9AADC4" FontSize="12" Margin="0,4,0,0"/></StackPanel></Grid></Border>
+   <Border Grid.Row="3" Background="#172130" CornerRadius="10" Padding="13" Margin="0,12,0,12"><StackPanel>
+    <WrapPanel><StackPanel><TextBlock Text="ENGINE (AUTO)" FontSize="10" Foreground="#9AADC4"/><ComboBox x:Name="VCEngine" MinWidth="130" IsEnabled="False"/></StackPanel><StackPanel><TextBlock Text="OUTPUT FORMAT" FontSize="10" Foreground="#9AADC4"/><ComboBox x:Name="VCFormat" MinWidth="100"/></StackPanel><StackPanel x:Name="VCQualityPanel"><TextBlock Text="QUALITY" FontSize="10" Foreground="#9AADC4"/><ComboBox x:Name="VCQuality"/></StackPanel><StackPanel x:Name="VCEdgePanel"><TextBlock Text="MAX EDGE (PX)" FontSize="10" Foreground="#9AADC4"/><ComboBox x:Name="VCEdge"/></StackPanel><StackPanel x:Name="VCIconPanel"><TextBlock Text="ICO SIZE (PX)" FontSize="10" Foreground="#9AADC4"/><ComboBox x:Name="VCIconSize" MinWidth="125"/></StackPanel></WrapPanel>
+    <WrapPanel x:Name="VCRenderPanel" Margin="0,8,0,0"><CheckBox x:Name="VCMetadata" Content="Remove metadata" Margin="0,0,14,0" Foreground="#E6EAF2"/><TextBlock Text="VECTOR DPI" FontSize="10" Foreground="#9AADC4" Margin="0,0,8,0"/><ComboBox x:Name="VCVectorDpi" MinWidth="80"/></WrapPanel>
+    <WrapPanel x:Name="VCTracePanel" Margin="0,8,0,0" Visibility="Collapsed"><StackPanel><TextBlock Text="PRESET" FontSize="10" Foreground="#9AADC4"/><ComboBox x:Name="VCTracePreset" MinWidth="130"/></StackPanel><StackPanel><TextBlock Text="CURVE FITTING" FontSize="10" Foreground="#9AADC4"/><ComboBox x:Name="VCTraceMode" MinWidth="110"/></StackPanel><StackPanel><TextBlock Text="COLOR PRECISION" FontSize="10" Foreground="#9AADC4"/><ComboBox x:Name="VCTracePrecision" MinWidth="100"/></StackPanel><StackPanel><TextBlock Text="REMOVE SPECKLES (PX)" FontSize="10" Foreground="#9AADC4"/><ComboBox x:Name="VCTraceSpeckle" MinWidth="110"/></StackPanel></WrapPanel>
+    <TextBlock x:Name="VCHelp" Text="Render self-contained vector artwork to raster images or icons. Transparent backgrounds are preserved where supported." TextWrapping="Wrap" Foreground="#9AADC4" FontSize="11" Margin="0,6,0,0"/>
+    <DockPanel Margin="0,8,0,0" Height="38"><Button x:Name="VCBrowse" DockPanel.Dock="Right" Content="Output folder"/><TextBox x:Name="VCOutput"/></DockPanel>
+   </StackPanel></Border>
+   <StackPanel Grid.Row="4"><TextBlock x:Name="VCStatus" Text="Ready. Drop SVG or SVGZ files to begin." Foreground="#9AADC4" TextWrapping="Wrap"/><ProgressBar x:Name="VCProgress" Height="6" Margin="0,8,0,12" Minimum="0" Maximum="100" Foreground="#38BDF8" Background="#263449"/><WrapPanel><Button x:Name="VCStart" Content="Convert queue" Background="#0877B5"/><Button x:Name="VCCancel" Content="Cancel" IsEnabled="False"/><Button x:Name="VCOpen" Content="Open output"/></WrapPanel></StackPanel>
   </Grid>
  <Grid x:Name="ConverterView" Margin="22" Visibility="Collapsed"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*" MinHeight="100"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
   <StackPanel><TextBlock Text="MEDIAFORGE" FontSize="11" FontWeight="Bold" Foreground="#38BDF8"/><TextBlock Text="Transform your media." FontSize="29" FontWeight="SemiBold" Margin="0,4,0,0"/><TextBlock Text="Audio &amp; Video Converter  &#x2022;  Offline  &#x2022;  FFmpeg" Foreground="#9AADC4" Margin="0,5,0,12"/></StackPanel>
@@ -354,7 +449,10 @@ $ui.Output.Text = [Environment]::GetFolderPath('MyDocuments')
 # ============================================================================
 # 06 | Queue management and local output selection
 # ============================================================================
-function Update-Queue { $ui.Count.Text = "$($script:Queue.Count) files"; $ui.EmptyQueue.Visibility = if ($script:Queue.Count) { 'Collapsed' } else { 'Visible' }; $ui.Files.Items.Refresh() }
+function Update-Queue {
+    $ui.Count.Text = "$($script:Queue.Count) files"; $ui.EmptyQueue.Visibility = if ($script:Queue.Count) { 'Collapsed' } else { 'Visible' }; $ui.Files.Items.Refresh()
+    Update-ConversionOutputDisplay $ui.Output $script:Queue ([string]$ui.Format.SelectedItem.Content).ToLowerInvariant() 'FinalPath'
+}
 function Add-Files([string[]]$Paths) {
     if ($script:Batch) { return }
     $rejected = 0
@@ -376,6 +474,7 @@ function Update-FormatControls {
     $ui.Bitrate.IsEnabled = $idle -and $format -notin @('WAV','FLAC')
     Update-BitrateHelp
     foreach ($name in @('Height','Visual','Cover','CoverButton','CoverClear')) { $ui[$name].IsEnabled = $idle -and $video }
+    Update-ConversionOutputDisplay $ui.Output $script:Queue $format.ToLowerInvariant() 'FinalPath'
 }
 function Update-BitrateHelp {
     if ([string]$ui.Format.SelectedItem.Content -in @('WAV','FLAC')) {
@@ -401,10 +500,11 @@ function Finish-Batch {
     $cancelled = @($script:Queue | Where-Object Status -eq 'Cancelled').Count
     $folder = $script:Batch.Settings.Output
     $detail = if ($done -eq 1) { [string](@($script:Queue | Where-Object Status -eq 'Completed')[0].FinalPath) } else { '' }
+    $singleOutput = if ($script:Queue.Count -eq 1 -and $done -eq 1) { $detail } else { '' }
     $ui.Status.Text = if ($script:Cancel) { "Cancelled. $done completed; $failed failed." } else { "Finished. $done completed; $failed failed." }
     $script:Batch = $null; $script:Current = $null; $ui.Progress.IsIndeterminate = $false; $ui.Progress.Value = 0
     Set-Busy $false; Update-Queue
-    Show-MediaForgeCompletion -Owner $script:Window -Tool 'Media conversion' -Completed $done -Failed $failed -Cancelled $cancelled -OutputFolders $folder -Detail $detail
+    Show-MediaForgeCompletion -Owner $script:Window -Tool 'Media conversion' -Completed $done -Failed $failed -Cancelled $cancelled -OutputFolders $folder -OutputFile $singleOutput -Detail $detail
 }
 function Start-Next {
     $script:FailurePending = ''
@@ -490,22 +590,22 @@ $ui.Add.Add_Click({ $d = New-Object Microsoft.Win32.OpenFileDialog; $d.Multisele
 $ui.Remove.Add_Click({ foreach ($item in @($ui.Files.SelectedItems)) { [void]$script:Queue.Remove($item) }; Update-Queue })
 $ui.Clear.Add_Click({ $script:Queue.Clear(); Update-Queue })
 
-$ui.Browse.Add_Click({ $d=New-Object Windows.Forms.FolderBrowserDialog; if ($d.ShowDialog() -eq 'OK') { try { $ui.Output.Text=Get-LocalPath $d.SelectedPath -Directory } catch { $ui.Status.Text=$_.Exception.Message } }; $d.Dispose() })
+$ui.Browse.Add_Click({ $d=New-Object Windows.Forms.FolderBrowserDialog; try { if ($d.ShowDialog() -eq 'OK') { Set-ConversionOutputFolder $ui.Output (Get-LocalPath $d.SelectedPath -Directory); Update-Queue } } catch { $ui.Status.Text=$_.Exception.Message } finally { $d.Dispose() } })
 $ui.CoverButton.Add_Click({ $d=New-Object Microsoft.Win32.OpenFileDialog; $d.Filter='Cover artwork|*.png;*.jpg;*.jpeg'; if ($d.ShowDialog()) { try { $ui.Cover.Text=Get-LocalPath $d.FileName } catch { $ui.Status.Text=$_.Exception.Message } } })
 $ui.CoverClear.Add_Click({ $ui.Cover.Text='' })
 $ui.Format.Add_SelectionChanged({ Update-FormatControls })
 $ui.Bitrate.Add_SelectionChanged({ Update-BitrateHelp })
 Update-FormatControls
-$ui.OpenOutput.Add_Click({ try { $dir=Get-LocalPath $ui.Output.Text -Directory; Start-Process -FilePath explorer.exe -ArgumentList (Quote-Argument $dir) } catch { $ui.Status.Text=$_.Exception.Message } })
+$ui.OpenOutput.Add_Click({ try { $dir=Get-LocalPath (Get-ConversionOutputFolder $ui.Output) -Directory; $file=Get-ConversionCompletedFile $ui.Output $script:Queue ([string]$ui.Format.SelectedItem.Content).ToLowerInvariant() 'FinalPath'; Open-MediaForgeOutput $dir $file } catch { $ui.Status.Text=$_.Exception.Message } })
 $ui.Start.Add_Click({
     if ($script:Batch -or -not $script:Queue.Count) { return }
     try {
         [void](Get-LocalPath $script:FFmpeg); [void](Get-LocalPath $script:FFprobe)
-        $folder=Get-LocalPath $ui.Output.Text -Directory
+        $folder=Get-LocalPath (Get-ConversionOutputFolder $ui.Output) -Directory
         $cover = if ($ui.Cover.IsEnabled -and $ui.Cover.Text) { Get-LocalPath $ui.Cover.Text } else { '' }
         if ($cover -and [IO.Path]::GetExtension($cover).ToLowerInvariant() -notin @('.png','.jpg','.jpeg')) { throw 'Cover must be PNG or JPEG.' }
         $settings=[pscustomobject]@{Format=([string]$ui.Format.SelectedItem.Content).ToLowerInvariant();Bitrate=[int]$ui.Bitrate.SelectedItem.Tag;Height=[int]$ui.Height.SelectedItem;Visual=$ui.Visual.SelectedItem;Cover=$cover;Output=$folder;RemoveMetadata=[bool]$ui.Metadata.IsChecked}
-        foreach ($item in $script:Queue) { $item.Status='Queued' }
+        foreach ($item in $script:Queue) { $item.Status='Queued'; $item.FinalPath='' }
         $script:Cancel=$false; $script:Batch=[pscustomobject]@{Items=@($script:Queue);Index=0;Settings=$settings}; Set-Busy $true; Start-Next
     } catch { $ui.Status.Text = 'Check dependencies and output folder: ' + $_.Exception.Message }
 })
@@ -525,12 +625,12 @@ function Get-LastMediaView([string]$Path) {
         if ($file.PSIsContainer -or $file.Length -gt 32 -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint)) { return 'video' }
         [void](Get-LocalPath $Path)
         $value = [IO.File]::ReadAllText($Path).Trim()
-        if ($value -cin @('video','image','imageconvert','convert')) { return $value }
+        if ($value -cin @('video','image','imageconvert','svgconvert','convert')) { return $value }
     } catch {}
     return 'video'
 }
 function Save-LastMediaView([string]$Path, [string]$Mode) {
-    if ($Mode -cnotin @('video','image','imageconvert','convert')) { return }
+    if ($Mode -cnotin @('video','image','imageconvert','svgconvert','convert')) { return }
     try {
         $folder = Split-Path $Path -Parent
         if (-not [IO.Directory]::Exists($folder)) { [void][IO.Directory]::CreateDirectory($folder) }
@@ -551,15 +651,18 @@ function Select-MediaView([string]$Mode) {
     $script:ActiveView = $Mode
     $script:ConverterView.Visibility = if ($Mode -eq 'convert') { 'Visible' } else { 'Collapsed' }
     $script:Window.FindName('ImageConverterView').Visibility = if ($Mode -eq 'imageconvert') { 'Visible' } else { 'Collapsed' }
+    $script:Window.FindName('SvgConverterView').Visibility = if ($Mode -eq 'svgconvert') { 'Visible' } else { 'Collapsed' }
+    if ($Mode -in @('imageconvert','svgconvert')) { Select-ImageConvertView $Mode }
     $script:CompressionHost.Visibility = if ($Mode -in @('video','image')) { 'Visible' } else { 'Collapsed' }
     if ($Mode -in @('video','image')) { Select-CompressionMode $Mode; $Mode = Get-CompressionMode; $script:ActiveView = $Mode }
-    foreach ($pair in @(@('NavVideo','video'),@('NavImage','image'),@('NavImageConvert','imageconvert'),@('NavConvert','convert'))) {
+    foreach ($pair in @(@('NavVideo','video'),@('NavImage','image'),@('NavImageConvert','imageconvert'),@('NavSvgConvert','svgconvert'),@('NavConvert','convert'))) {
         $script:Window.FindName($pair[0]).Background = if ($Mode -eq $pair[1]) { '#0877B5' } else { '#263449' }
     }
 }
 $script:Window.FindName('NavVideo').Add_Click({ Select-MediaView 'video' })
 $script:Window.FindName('NavImage').Add_Click({ Select-MediaView 'image' })
 $script:Window.FindName('NavImageConvert').Add_Click({ Select-MediaView 'imageconvert' })
+$script:Window.FindName('NavSvgConvert').Add_Click({ Select-MediaView 'svgconvert' })
 $script:Window.FindName('NavConvert').Add_Click({ Select-MediaView 'convert' })
 Select-MediaView $(if ($ValidateUI) { 'video' } else { Get-LastMediaView $script:ViewPreference })
 # ---- Shared drag-and-drop routing ----
@@ -572,7 +675,7 @@ $script:Window.Add_PreviewDrop({
     param($sender,$e)
     if (-not $script:Batch -and -not $script:ImageConvertBatch -and -not (Test-CompressionBusy) -and $e.Data.GetDataPresent([Windows.DataFormats]::FileDrop)) {
         $paths = $e.Data.GetData([Windows.DataFormats]::FileDrop)
-        if ($script:ActiveView -eq 'convert') { Add-Files $paths } elseif ($script:ActiveView -eq 'imageconvert') { Add-ImageConvertFiles $paths } else { Add-CompressionFiles $paths }
+        if ($script:ActiveView -eq 'convert') { Add-Files $paths } elseif ($script:ActiveView -in @('imageconvert','svgconvert')) { Add-ImageConvertFiles $paths } else { Add-CompressionFiles $paths }
     }
     $e.Handled = $true
 })
@@ -606,11 +709,16 @@ if ($ValidateUI) {
     if (-not $script:UpdateButton) { throw 'Update button is missing.' }
     if ($script:ActiveView -ne 'video' -or $script:CompressionHost.Visibility -ne 'Visible' -or $script:ConverterView.Visibility -ne 'Collapsed') { throw 'Default video compressor view failed.' }
     Test-CompressionView
+    Test-ConversionOutputDisplay
+    Show-MediaForgeCompletion -Owner $script:Window -Tool 'Image conversion' -Completed 1 -OutputFolders $script:Root -OutputFile (Join-Path $script:Root 'MediaForge.png') -ValidateUI
     Show-MediaForgeCompletion -Owner $script:Window -Tool 'Video compression' -Completed 2 -Failed 1 -OutputFolders $script:Root -Detail 'Sample output' -ValidateUI
     Show-MediaForgeCompletion -Owner $script:Window -Tool 'Image conversion' -Completed 0 -Cancelled 1 -ValidateUI
     Select-MediaView 'imageconvert'
     if ($script:Window.FindName('ImageConverterView').Visibility -ne 'Visible') { throw 'Image converter navigation failed.' }
     Test-ImageConverterView
+    Select-MediaView 'svgconvert'
+    if ($script:Window.FindName('SvgConverterView').Visibility -ne 'Visible' -or $script:Window.FindName('ImageConverterView').Visibility -ne 'Collapsed') { throw 'SVG converter navigation failed.' }
+    Test-SvgConverterView
     Select-MediaView 'video'
     if ($script:CompressionHost.Visibility -ne 'Visible') { throw 'Compression navigation failed.' }
     Select-MediaView 'image'
@@ -646,7 +754,7 @@ $timer.Start()
 try {
     [void]$script:Window.ShowDialog()
     # Compression can switch modes automatically when a different media type is dropped.
-    $lastView = if ($script:ActiveView -in @('convert','imageconvert')) { $script:ActiveView } else { Get-CompressionMode }
+    $lastView = if ($script:ActiveView -in @('convert','imageconvert','svgconvert')) { $script:ActiveView } else { Get-CompressionMode }
     Save-LastMediaView $script:ViewPreference $lastView
 } finally { $timer.Stop(); $script:ImageConvertTimer.Stop(); Stop-Engine }
 if ($script:PendingInstaller) {

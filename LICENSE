@@ -1,6 +1,6 @@
 MIT License
 
-Copyright (c) 2026 Whitepumpkin
+Copyright (c) 2026 Whitepumpkin24
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -20,6 +20,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-This license covers the Video and Image Compressor script, installer script and
-documentation only. The bundled FFmpeg, ImageMagick and CaesiumCLT programs have their own
-licenses (see THIRD-PARTY-NOTICES.txt).
+This license covers MediaForge's original application scripts, modules, installer
+script and documentation. The separate FFmpeg, FFprobe, ImageMagick, CaesiumCLT
+and VTracer programs and their dependencies retain their respective licenses.
+See THIRD-PARTY-NOTICES.txt and THIRD-PARTY-BUILD-INFO.txt for details.

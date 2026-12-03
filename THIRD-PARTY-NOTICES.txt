@@ -1,4 +1,4 @@
-MEDIAFORGE 2.4.2 - THIRD-PARTY NOTICES
+MEDIAFORGE 2.5.0 - THIRD-PARTY NOTICES
 Publisher: Whitepumpkin24
 
 MediaForge invokes separate, unmodified command-line executables. Each program and its bundled components retain their respective licenses.
@@ -7,15 +7,16 @@ MediaForge invokes separate, unmodified command-line executables. Each program a
 Purpose: video compression and audio/video conversion.
 Build: gyan.dev essentials Windows x64, FFmpeg 9.0.2 (local bundled build).
 Project: https://ffmpeg.org/
-License: GNU General Public License version 3, as supplied in tools\LICENSE-FFmpeg.txt.
+License: GNU General Public License version 3 or later, as reported by the executable and with the GPLv3 text supplied in tools\LICENSE-FFmpeg.txt.
 Upstream documentation: tools\README.txt.
 Build provider: https://www.gyan.dev/ffmpeg/builds/
 Build release/source information: https://github.com/GyanD/codexffmpeg/releases
-Upstream source: https://ffmpeg.org/download.html
-Before public distribution, identify and provide access to the exact complete corresponding source for the distributed binaries as required by their license, including applicable build information. A matching source archive may be placed in tools\source\ for delivery with the installer. Generic upstream links alone are not a substitute for matching source.
+Upstream FFmpeg source revision (as identified by the bundled Gyan README):
+https://github.com/FFmpeg/FFmpeg/commit/946fcce07b
+The original Gyan README in tools\ documents the included libraries, versions and build features. Before public distribution, provide access to the exact complete corresponding source for the distributed binaries as required by their license, including applicable linked libraries, patches and build materials. A matching source archive may be placed in tools\source\ for delivery with the installer or published alongside the installer with clear source-access instructions. The exact FFmpeg revision identifies the upstream FFmpeg source but does not by itself establish availability of all corresponding source materials. See THIRD-PARTY-BUILD-INFO.txt for the observed build configuration and binary hashes.
 
 2. IMAGEMAGICK
-Purpose: image compression and conversion, including ICO output.
+Purpose: image compression and conversion, including SVG/SVGZ rendering and ICO output.
 Build: portable Windows x64 Q16-HDRI, ImageMagick 7.1.2-35.
 Project: https://imagemagick.org/
 Copyright: (C) 1999 ImageMagick Studio LLC.
@@ -35,5 +36,18 @@ Source: https://github.com/Lymphatus/caesium-clt
 Release: https://github.com/Lymphatus/caesium-clt/releases/tag/v1.5.0
 Engine: libcaesium (https://github.com/Lymphatus/libcaesium).
 Bundled dependencies retain their applicable licenses.
+
+4. VTRACER
+Purpose: raster-to-SVG vector tracing.
+Build: VTracer 1.0.0 Windows x64 command-line release.
+Project and source: https://github.com/visioncortex/vtracer
+Release: https://github.com/visioncortex/vtracer/releases/tag/1.0.0
+Copyright: (C) 2024 TSANG, Hao Fung.
+License: MIT, tools\vtracer\LICENSE.txt. Retain the original copyright and license text with redistributed VTracer copies.
+Upstream documentation: tools\vtracer\README.md.
+Bundled dependencies retain their applicable licenses. The top-level VTracer license does not replace any dependency-specific copyright, license or notice requirements. Review the exact 1.0.0 CLI build's dependency notices and include all required notices and license texts before public redistribution.
+
+ADDITIONAL DISTRIBUTION MATERIALS
+THIRD-PARTY-BUILD-INFO.txt identifies the local binaries and provides upstream source references. Additional required notices may be placed in tools\licenses\ and corresponding source archives in tools\source\; both folders are included by setup when present. A record of the supplied licenses alone is not a certification of complete redistribution compliance.
 
 MediaForge is not affiliated with or sponsored by any of these projects. The MediaForge application itself is released under the MIT License (LICENSE). Nothing in the agreement alters third-party license rights.

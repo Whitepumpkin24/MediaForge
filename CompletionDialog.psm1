@@ -1,4 +1,4 @@
-# Shared WPF completion dialog for all four MediaForge tools.
+# Shared WPF completion dialog for all MediaForge tools.
 
 function Get-CompletionLocalFolder([string]$Path) {
     try {
@@ -16,8 +16,30 @@ function Get-CompletionLocalFolder([string]$Path) {
     } catch { return }
 }
 
+function Get-CompletionLocalFile([string]$Path) {
+    try {
+        if ($Path -notmatch '^[A-Za-z]:[\\/]') { return }
+        $full = [IO.Path]::GetFullPath($Path)
+        if ($full.Substring(2).Contains(':') -or -not (Get-CompletionLocalFolder ([IO.Path]::GetDirectoryName($full)))) { return }
+        $item = Get-Item -LiteralPath $full -Force -ErrorAction Stop
+        if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { return }
+        return $full
+    } catch { return }
+}
+
+function Open-MediaForgeOutput([string]$Folder,[string]$File='') {
+    $selected = Get-CompletionLocalFile $File
+    if ($selected) {
+        Start-Process -FilePath (Join-Path $env:SystemRoot 'explorer.exe') -ArgumentList ('/select,"' + $selected + '"') -ErrorAction Stop
+        return
+    }
+    $local = Get-CompletionLocalFolder $Folder
+    if (-not $local) { throw 'The output folder is unavailable.' }
+    Start-Process -FilePath $local -ErrorAction Stop
+}
+
 function Show-MediaForgeCompletion {
-    param($Owner,[string]$Tool,[int]$Completed,[int]$Failed=0,[int]$Cancelled=0,[string[]]$OutputFolders=@(),[string]$Detail='',[switch]$ValidateUI)
+    param($Owner,[string]$Tool,[int]$Completed,[int]$Failed=0,[int]$Cancelled=0,[string[]]$OutputFolders=@(),[string]$Detail='',[string]$OutputFile='',[switch]$ValidateUI)
     try {
         [xml]$xaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="MediaForge - Results" Width="500" SizeToContent="Height" MaxHeight="640" ResizeMode="NoResize" WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Background="#10151F" Foreground="#E6EAF2" FontFamily="Segoe UI" FontSize="13">
@@ -35,7 +57,7 @@ function Show-MediaForgeCompletion {
     <ScrollViewer x:Name="DetailScroll" MaxHeight="140" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><TextBlock x:Name="Detail" TextWrapping="Wrap" Foreground="#E6EAF2"/></ScrollViewer>
    </StackPanel>
   </Border>
-  <StackPanel x:Name="FolderPanel" Margin="0,0,0,12"><TextBlock Text="OUTPUT FOLDER" Foreground="#9AADC4" FontSize="10"/><ComboBox x:Name="Folders" HorizontalAlignment="Stretch" ToolTip="Select an output folder to open"/></StackPanel>
+  <StackPanel x:Name="FolderPanel" Margin="0,0,0,12"><TextBlock x:Name="FolderLabel" Text="OUTPUT FOLDER" Foreground="#9AADC4" FontSize="10"/><ComboBox x:Name="Folders" HorizontalAlignment="Stretch" ToolTip="Select an output folder to open"/></StackPanel>
   <DockPanel LastChildFill="False"><Button x:Name="Open" DockPanel.Dock="Left" Content="Open output folder" Background="#0877B5"/><Button x:Name="Close" DockPanel.Dock="Right" Content="Close" Margin="0" IsCancel="True" IsDefault="True"/></DockPanel>
  </StackPanel>
 </Window>
@@ -51,9 +73,17 @@ function Show-MediaForgeCompletion {
         $dialog.FindName('Detail').Text = $Detail
         if (-not $Detail) { $dialog.FindName('DetailScroll').Visibility = 'Collapsed' }
         $folders = $dialog.FindName('Folders')
-        foreach ($folder in @($OutputFolders | ForEach-Object { Get-CompletionLocalFolder $_ } | Select-Object -Unique)) { [void]$folders.Items.Add($folder) }
+        $singleFile = if ($Completed -eq 1 -and -not $Failed -and -not $Cancelled) { Get-CompletionLocalFile $OutputFile } else { $null }
+        if ($singleFile) {
+            $dialog.FindName('FolderLabel').Text = 'OUTPUT FILE'
+            $folders.ToolTip = 'Show this file in its output folder'
+            [void]$folders.Items.Add($singleFile)
+        } else {
+            foreach ($folder in @($OutputFolders | ForEach-Object { Get-CompletionLocalFolder $_ } | Select-Object -Unique)) { [void]$folders.Items.Add($folder) }
+        }
         $folders.SelectedIndex = 0
         $open = $dialog.FindName('Open')
+        if ($singleFile) { $open.Content = 'Show in folder' }
         $open.IsEnabled = $Completed -gt 0 -and $folders.Items.Count -gt 0
         if (-not $open.IsEnabled) { $dialog.FindName('FolderPanel').Visibility = 'Collapsed' }
         if ($ValidateUI) { [void]$open.ApplyTemplate(); [void]$dialog.FindName('Close').ApplyTemplate(); return }
@@ -70,10 +100,10 @@ function Show-MediaForgeCompletion {
         })
         $open.Add_Click({ param($sender,$eventArgs) ([Windows.Window]::GetWindow($sender)).DialogResult = $true })
         if ($dialog.ShowDialog()) {
-            $folder = Get-CompletionLocalFolder ([string]$folders.SelectedItem)
-            if ($folder) { Start-Process -FilePath $folder -ErrorAction Stop }
+            if ($singleFile) { Open-MediaForgeOutput ([IO.Path]::GetDirectoryName($singleFile)) $singleFile }
+            else { Open-MediaForgeOutput ([string]$folders.SelectedItem) }
         }
     } catch { Write-Warning ('Completion dialog: ' + $_.Exception.Message); if ($ValidateUI) { throw } }
 }
 
-Export-ModuleMember -Function Show-MediaForgeCompletion
+Export-ModuleMember -Function Show-MediaForgeCompletion,Open-MediaForgeOutput

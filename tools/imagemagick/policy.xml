@@ -230,6 +230,8 @@
   <policy domain="coder" rights="none" pattern="*"/>
   <policy domain="coder" rights="read|write" pattern="{JPEG,JPG,PNG,WEBP,BMP,BMP2,BMP3,TIFF,TIF,ICC,ICM}"/>
   <policy domain="coder" rights="write" pattern="ICO"/>
+  <!-- Only read sanitized SVG input; SVGZ is expanded and validated by MediaForge. -->
+  <policy domain="coder" rights="read" pattern="SVG"/>
   <policy domain="resource" name="memory" value="2GiB"/>
   <policy domain="resource" name="map" value="4GiB"/>
   <policy domain="resource" name="disk" value="8GiB"/>

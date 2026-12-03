@@ -1,5 +1,5 @@
 #Requires -Version 5.1
-# MediaForge 2.4.2 compression module | FFmpeg, ImageMagick and CaesiumCLT.
+# MediaForge 2.5.0 compression module | FFmpeg, ImageMagick and CaesiumCLT.
 param($Window, [bool]$ValidateUI = $false)
 $ErrorActionPreference = 'Continue'
 Add-Type -AssemblyName PresentationFramework,PresentationCore,WindowsBase,System.Windows.Forms,System.Drawing
@@ -915,7 +915,7 @@ function Step-VideoRun {
     $wasBatch = $script:batchActive
     Finish $true ($msg -replace "`n", ' ')
     if ($wasBatch) { return }
-    Show-MediaForgeCompletion -Owner $Window -Tool 'Video compression' -Completed 1 -OutputFolders ([IO.Path]::GetDirectoryName($script:outFile)) -Detail $msg
+    Show-MediaForgeCompletion -Owner $Window -Tool 'Video compression' -Completed 1 -OutputFolders ([IO.Path]::GetDirectoryName($script:outFile)) -OutputFile $script:outFile -Detail $msg
 }
 
 # =====================================================================
@@ -1010,7 +1010,7 @@ function Complete-ImageRun([string]$how) {
     $wasBatch = $script:batchActive
     Finish $true ($msg -replace "`n", ' | ')
     if ($wasBatch) { return }
-    Show-MediaForgeCompletion -Owner $Window -Tool 'Image compression' -Completed 1 -OutputFolders ([IO.Path]::GetDirectoryName($script:outFile)) -Detail $msg
+    Show-MediaForgeCompletion -Owner $Window -Tool 'Image compression' -Completed 1 -OutputFolders ([IO.Path]::GetDirectoryName($script:outFile)) -OutputFile $script:outFile -Detail $msg
 }
 
 # Shared adaptive resolution search. Estimate from the size ratio, then

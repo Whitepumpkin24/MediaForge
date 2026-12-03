@@ -1,11 +1,11 @@
-MEDIAFORGE 2.4.2 - SOFTWARE USE AGREEMENT
+MEDIAFORGE 2.5.0 - SOFTWARE USE AGREEMENT
 Publisher: Whitepumpkin24
 
 1. SOFTWARE PURPOSE
-MediaForge combines video compression, image compression, image conversion, and audio/video conversion in one Windows application. It is a personal project written with AI assistance. Only process media you have the right to use. Keep backups and verify output quality and metadata before deleting original files.
+MediaForge combines video compression, image compression, image conversion, SVG conversion, and audio/video conversion in one Windows application. It is a personal project written with AI assistance. Only process media you have the right to use. Keep backups and verify output quality and metadata before deleting original files.
 
 2. THIRD-PARTY SOFTWARE
-MediaForge uses separate, unmodified command-line programs: FFmpeg and FFprobe for video compression and media conversion; ImageMagick and CaesiumCLT for image compression and conversion. Each retains its own licensing terms. See THIRD-PARTY-NOTICES.txt and the original license and documentation files in the tools directory. FFmpeg source and licensing information: https://ffmpeg.org/ and https://ffmpeg.org/legal.html. Refer to the notices for the build provider and matching source information. MediaForge is independent and is not endorsed by these projects.
+MediaForge uses separate, unmodified command-line programs: FFmpeg and FFprobe for video compression and media conversion (GPL version 3 or later for the bundled build); ImageMagick and CaesiumCLT for image compression and conversion; VTracer for raster-to-SVG tracing (MIT, Copyright 2024 TSANG, Hao Fung). Each program and its dependencies retain their own licensing terms. See THIRD-PARTY-NOTICES.txt, THIRD-PARTY-BUILD-INFO.txt and the original license and documentation files in the tools directory. The FFmpeg source revision identified in the bundled Gyan build documentation is https://github.com/FFmpeg/FFmpeg/commit/946fcce07b. Build provider: https://www.gyan.dev/ffmpeg/builds/. FFmpeg licensing information: https://ffmpeg.org/legal.html. Refer to the notices and the release's corresponding-source materials for additional dependencies and build materials. MediaForge is independent and is not endorsed by these projects.
 
 3. LOCAL ERROR LOGS
 Unexpected compression errors may be recorded locally in %LOCALAPPDATA%\MediaForge\error.log, including file paths and diagnostic details. Logs rotate at 5 MB with up to three older backups. The application does not automatically upload these logs.

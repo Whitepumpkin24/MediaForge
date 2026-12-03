@@ -1,0 +1,50 @@
+MEDIAFORGE 2.5.0 - THIRD-PARTY BUILD IDENTIFICATION
+Publisher: Whitepumpkin24
+
+This record identifies the local engine binaries checked for this release. SHA-256
+values below are for the individual executable files, not their download archives.
+They identify the files; they do not establish publisher authenticity, prove
+license compliance, or replace the corresponding source and license notices.
+
+FFmpeg / FFprobe
+Build: FFmpeg 9.0.2-essentials_build-www.gyan.dev, Windows x64, static.
+License reported by FFmpeg: GPL version 3 or later.
+Build provider: https://www.gyan.dev/ffmpeg/builds/
+Provider releases (locate version 9.0.2): https://github.com/GyanD/codexffmpeg/releases
+FFmpeg source revision reported by the provider for 9.0.2:
+https://github.com/FFmpeg/FFmpeg/commit/946fcce07b
+ffmpeg.exe SHA-256: 3256173F3F8BFFD7DF12227C68ADF68025EDB1832273A9530688A7BB1ED8EDEC
+ffprobe.exe SHA-256: F0D36ECBBDD3BCFAC3EFA078C96C7271C2E68B3810595552AC3B7F17E9A65C52
+Compiler reported by FFmpeg: GCC 16.2.0 (Rev3, MSYS2 project)
+Configuration reported by FFmpeg:
+--enable-gpl --enable-version3 --enable-static --disable-w32threads --disable-autodetect --enable-cairo --enable-fontconfig --enable-iconv --enable-gnutls --enable-libxml2 --enable-gmp --enable-bzlib --enable-lzma --enable-zlib --enable-libsrt --enable-libssh --enable-libzmq --enable-avisynth --enable-sdl2 --enable-libwebp --enable-libx264 --enable-libx265 --enable-libxvid --enable-libaom --enable-libopenjpeg --enable-libvpx --enable-mediafoundation --enable-libass --enable-libfreetype --enable-libfribidi --enable-libharfbuzz --enable-libvidstab --enable-libvmaf --enable-libzimg --enable-amf --enable-cuda-llvm --enable-cuvid --enable-dxva2 --enable-d3d11va --enable-d3d12va --enable-ffnvcodec --enable-libvpl --enable-nvdec --enable-nvenc --enable-vaapi --enable-openal --enable-libgme --enable-libopenmpt --enable-libopencore-amrwb --enable-libmp3lame --enable-libtheora --enable-libvo-amrwbenc --enable-libgsm --enable-libopencore-amrnb --enable-libopus --enable-libspeex --enable-libvorbis --enable-librubberband
+The source revision and configuration identify part of the corresponding source.
+The exact linked libraries, build scripts and other required source materials
+must also be accounted for before publicly redistributing these binaries.
+
+ImageMagick
+Build: 7.1.2-35 Q16-HDRI x64, revision 5d1bcc5, 20261031.
+Project: https://imagemagick.org/
+Source: https://github.com/ImageMagick/ImageMagick
+magick.exe SHA-256: 7521696162629EE27E6E4C68CA3884A5CBD7D17D760A2A0EFC9A001470E5B822
+Original license and dependency notices: tools/imagemagick/LICENSE.txt and NOTICE.txt.
+MediaForge supplies its own restricted policy.xml; the executable is unchanged.
+
+CaesiumCLT
+Build: 1.5.0 Windows x64.
+Source: https://github.com/Lymphatus/caesium-clt/tree/v1.5.0
+caesiumclt.exe SHA-256: E5D40DF45DAE5223810C461FBC68BB6285EA9717047B0C96F447D70DAE4199DA
+Original license: tools/caesium/LICENSE.md. Retain all applicable dependency notices.
+
+VTracer
+Build: 1.0.0 Windows x64 CLI, release revision f045d9e.
+Release: https://github.com/visioncortex/vtracer/releases/tag/1.0.0
+Source: https://github.com/visioncortex/vtracer/tree/1.0.0
+Original CLI archive: vtracer-x86_64-pc-windows-msvc.zip
+Archive SHA-256 published by upstream: 3AA7A15F816C75D551915C743C01A5B44F042C632A193DD1B2738DEF5CFF2008
+Local vtracer.exe SHA-256: E74B067C89DBD619D6611236F59EE771FC2EBB643DD98B479B4D65801BFCE56B
+Original MIT license: tools/vtracer/LICENSE.txt (Copyright 2024 TSANG, Hao Fung).
+Retain all applicable notices for dependencies included in the exact CLI build.
+
+See THIRD-PARTY-NOTICES.txt for the distribution obligations and README.md for
+the release preparation checklist. Update this record if any binary changes.

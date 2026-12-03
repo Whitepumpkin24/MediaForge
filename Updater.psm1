@@ -35,7 +35,7 @@ function New-UpdateClient {
     $handler.AllowAutoRedirect = $false
     $client = New-Object Net.Http.HttpClient($handler)
     $client.Timeout = [TimeSpan]::FromMinutes(10)
-    $client.DefaultRequestHeaders.UserAgent.ParseAdd('MediaForge-Updater/2.4.2')
+    $client.DefaultRequestHeaders.UserAgent.ParseAdd('MediaForge-Updater/2.5.0')
     return $client
 }
 
@@ -151,18 +151,18 @@ function Format-UpdateDownloadStatus([long]$Bytes,[long]$Size,[double]$Rate) {
 }
 
 function Test-MediaForgeUpdater {
-    $release = [pscustomobject]@{ draft=$false; prerelease=$false; tag_name='v2.4.2'; body='Test'; assets=@([pscustomobject]@{name='MediaForge-Setup-2.4.2.exe';state='uploaded';browser_download_url='https://github.com/Whitepumpkin24/MediaForge/releases/download/v2.4.2/MediaForge-Setup-2.4.2.exe';digest=('sha256:' + ('a'*64));size=123}) }
-    $update = Resolve-MediaForgeRelease $release ([version]'2.4.1')
-    if ($update.Version -ne [version]'2.4.2' -or $update.Size -ne 123) { throw 'Version or release asset selection failed.' }
-    if (Resolve-MediaForgeRelease $release ([version]'2.4.2')) { throw 'Equal-version check failed.' }
-    if (Resolve-MediaForgeRelease $release ([version]'2.4.3')) { throw 'Downgrade check failed.' }
+    $release = [pscustomobject]@{ draft=$false; prerelease=$false; tag_name='v2.5.0'; body='Test'; assets=@([pscustomobject]@{name='MediaForge-Setup-2.5.0.exe';state='uploaded';browser_download_url='https://github.com/Whitepumpkin24/MediaForge/releases/download/v2.5.0/MediaForge-Setup-2.5.0.exe';digest=('sha256:' + ('a'*64));size=123}) }
+    $update = Resolve-MediaForgeRelease $release ([version]'2.4.2')
+    if ($update.Version -ne [version]'2.5.0' -or $update.Size -ne 123) { throw 'Version or release asset selection failed.' }
+    if (Resolve-MediaForgeRelease $release ([version]'2.5.0')) { throw 'Equal-version check failed.' }
+    if (Resolve-MediaForgeRelease $release ([version]'2.5.1')) { throw 'Downgrade check failed.' }
     $release.assets[0].digest = ''; $rejected=$false
-    try { [void](Resolve-MediaForgeRelease $release ([version]'2.4.1')) } catch { $rejected=$true }
+    try { [void](Resolve-MediaForgeRelease $release ([version]'2.4.2')) } catch { $rejected=$true }
     if (-not $rejected) { throw 'Missing digest was accepted.' }
     $release.assets[0].digest = 'sha256:' + ('a'*64)
-    $release.assets[0].browser_download_url = 'https://example.invalid/MediaForge-Setup-2.4.2.exe'
+    $release.assets[0].browser_download_url = 'https://example.invalid/MediaForge-Setup-2.5.0.exe'
     $rejected=$false
-    try { [void](Resolve-MediaForgeRelease $release ([version]'2.4.1')) } catch { $rejected=$true }
+    try { [void](Resolve-MediaForgeRelease $release ([version]'2.4.2')) } catch { $rejected=$true }
     if (-not $rejected) { throw 'Unexpected repository URL was accepted.' }
     # Verify the optimized copy path with an in-memory payload larger than the buffer.
     $payload = New-Object byte[] (4MB + 137)

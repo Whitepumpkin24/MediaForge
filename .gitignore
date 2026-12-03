@@ -8,5 +8,7 @@ tools/source/
 vc_*/
 test-media-*/
 mf-image-*/
+mf-preview-*/
+mf-vector-test-*/
 .env
 .env.*

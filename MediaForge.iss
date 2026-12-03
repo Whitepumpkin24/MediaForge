@@ -1,5 +1,5 @@
 #define AppName "MediaForge"
-#define AppVersion "2.4.2"
+#define AppVersion "2.5.0"
 #define AppUserModelID "Whitepumpkin24.MediaForge"
 #define Publisher "Whitepumpkin24"
 
@@ -30,6 +30,9 @@ Source: "MediaForge.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "Compression.psm1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "CompletionDialog.psm1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "ImageConverter.ps1"; DestDir: "{app}"; Flags: ignoreversion
+Source: "VectorInput.ps1"; DestDir: "{app}"; Flags: ignoreversion
+Source: "VectorTrace.ps1"; DestDir: "{app}"; Flags: ignoreversion
+Source: "VectorPreview.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "Updater.psm1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "MediaForge.vbs"; DestDir: "{app}"; Flags: ignoreversion
@@ -37,6 +40,7 @@ Source: "MediaForge.bat"; DestDir: "{app}"; Flags: ignoreversion
 Source: "README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "Agreement.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "THIRD-PARTY-BUILD-INFO.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "MediaForge.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "tools\ffmpeg.exe"; DestDir: "{app}\tools"; Flags: ignoreversion
 Source: "tools\ffprobe.exe"; DestDir: "{app}\tools"; Flags: ignoreversion
@@ -50,7 +54,11 @@ Source: "tools\imagemagick\NOTICE.txt"; DestDir: "{app}\tools\imagemagick"; Flag
 Source: "tools\caesium\caesiumclt.exe"; DestDir: "{app}\tools\caesium"; Flags: ignoreversion
 Source: "tools\caesium\LICENSE.md"; DestDir: "{app}\tools\caesium"; Flags: ignoreversion
 Source: "tools\caesium\README.md"; DestDir: "{app}\tools\caesium"; Flags: ignoreversion
+Source: "tools\vtracer\vtracer.exe"; DestDir: "{app}\tools\vtracer"; Flags: ignoreversion
+Source: "tools\vtracer\LICENSE.txt"; DestDir: "{app}\tools\vtracer"; Flags: ignoreversion
+Source: "tools\vtracer\README.md"; DestDir: "{app}\tools\vtracer"; Flags: ignoreversion
 Source: "tools\source\*"; DestDir: "{app}\tools\source"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist
+Source: "tools\licenses\*"; DestDir: "{app}\tools\licenses"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist
 
 ; 03 | Shortcuts and optional launch
 [Tasks]
