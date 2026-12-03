@@ -1,5 +1,5 @@
 #define AppName "MediaForge"
-#define AppVersion "2.4.0"
+#define AppVersion "2.4.1"
 #define AppUserModelID "Whitepumpkin24.MediaForge"
 #define Publisher "Whitepumpkin24"
 
@@ -28,6 +28,7 @@ VersionInfoDescription=MediaForge Setup
 [Files]
 Source: "MediaForge.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "Compression.psm1"; DestDir: "{app}"; Flags: ignoreversion
+Source: "CompletionDialog.psm1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "ImageConverter.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "Updater.psm1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "LICENSE"; DestDir: "{app}"; Flags: ignoreversion

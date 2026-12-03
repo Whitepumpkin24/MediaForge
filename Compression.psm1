@@ -1,8 +1,9 @@
 #Requires -Version 5.1
-# MediaForge 2.4.0 compression module | FFmpeg, ImageMagick and CaesiumCLT.
+# MediaForge 2.4.1 compression module | FFmpeg, ImageMagick and CaesiumCLT.
 param($Window, [bool]$ValidateUI = $false)
 $ErrorActionPreference = 'Continue'
 Add-Type -AssemblyName PresentationFramework,PresentationCore,WindowsBase,System.Windows.Forms,System.Drawing
+Import-Module (Join-Path $PSScriptRoot 'CompletionDialog.psm1') -DisableNameChecking
 
 # =====================================================================
 # 1. CONFIG
@@ -299,11 +300,11 @@ $script:errFile     = ''
    <Button x:Name="btnIn" Content="+ Add files" ToolTip="Choose multiple files"/><Button x:Name="btnRemove" Content="Remove selected"/><Button x:Name="btnClear" Content="Clear queue"/><Button x:Name="btnTarget" Content="Edit target" ToolTip="Set a custom target for selected files or restore the default"/><TextBlock x:Name="queueCount" Text="0 files" Foreground="#9AADC4"/>
  </WrapPanel>
  <Border Grid.Row="2" Background="#172130" CornerRadius="10" Padding="10" Margin="0,0,0,8"><Grid>
-  <ListView x:Name="queueList" Background="#172130" Foreground="#E6EAF2" BorderThickness="0" SelectionMode="Extended" ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto">
+  <ListView x:Name="queueList" Tag="True" Background="#172130" Foreground="#E6EAF2" BorderThickness="0" SelectionMode="Extended" ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto">
    <ListView.View><GridView>
     <GridViewColumn Header="FILE NAME" Width="220"><GridViewColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/></DataTemplate></GridViewColumn.CellTemplate></GridViewColumn>
     <GridViewColumn Header="TARGET" Width="95"><GridViewColumn.CellTemplate><DataTemplate>
-     <Button Tag="EditTargetCell" Content="{Binding TargetLabel}" Foreground="#B5EBFF" Background="#263449" Padding="5,4" Margin="0" ToolTip="Click to edit this file's target size"/>
+     <Button Tag="EditTargetCell" Content="{Binding TargetLabel}" IsEnabled="{Binding Tag, RelativeSource={RelativeSource AncestorType=ListView}, FallbackValue=True}" Foreground="#B5EBFF" Background="#263449" Padding="5,4" Margin="0" ToolTip="Click to edit this file's target size"/>
     </DataTemplate></GridViewColumn.CellTemplate></GridViewColumn>
     <GridViewColumn Header="ORIGINAL" Width="95" DisplayMemberBinding="{Binding OriginalSize}"/>
     <GridViewColumn Header="COMPRESSED" Width="110" DisplayMemberBinding="{Binding OutputSize}"/>
@@ -646,7 +647,10 @@ function Set-Busy([bool]$busy) {
     $script:busy       = $busy
     $btnGo.Enabled     = (-not $busy -and $script:batchFiles.Count -gt 0)
     $btnCancel.Enabled = $busy
-    foreach ($c in @($queueList, $txtOut, $btnIn, $btnOut, $txtMB, $btnMinus, $btnPlus, $cmbUnit, $cmbFmt,
+    # Keep the queue active for reading and scrolling; only its target buttons become disabled.
+    # Disabling the ListView itself invokes WPF's default light disabled background.
+    $queueList.Tag = -not $busy
+    foreach ($c in @($txtOut, $btnIn, $btnOut, $txtMB, $btnMinus, $btnPlus, $cmbUnit, $cmbFmt,
                      $cmbResolution, $cmbVideoAudio, $txtMax, $chkStrip)) { $c.Enabled = -not $busy }
     $btnRemove.Enabled = (-not $busy -and $queueList.SelectedItems.Count -gt 0)
     $btnTarget.Enabled = $btnRemove.Enabled
@@ -911,8 +915,7 @@ function Step-VideoRun {
     $wasBatch = $script:batchActive
     Finish $true ($msg -replace "`n", ' ')
     if ($wasBatch) { return }
-    $r = Show-Msg ($msg + "`n`nOpen the output folder?") 'Done' 'YesNo' 'Information'
-    if ($r -eq 'Yes') { Start-Process explorer.exe -ArgumentList "/select,`"$($script:outFile)`"" }
+    Show-MediaForgeCompletion -Owner $Window -Tool 'Video compression' -Completed 1 -OutputFolders ([IO.Path]::GetDirectoryName($script:outFile)) -Detail $msg
 }
 
 # =====================================================================
@@ -1007,8 +1010,7 @@ function Complete-ImageRun([string]$how) {
     $wasBatch = $script:batchActive
     Finish $true ($msg -replace "`n", ' | ')
     if ($wasBatch) { return }
-    $r = Show-Msg ($msg + "`n`nOpen the output folder?") 'Done' 'YesNo' 'Information'
-    if ($r -eq 'Yes') { Start-Process explorer.exe -ArgumentList "/select,`"$($script:outFile)`"" }
+    Show-MediaForgeCompletion -Owner $Window -Tool 'Image compression' -Completed 1 -OutputFolders ([IO.Path]::GetDirectoryName($script:outFile)) -Detail $msg
 }
 
 # Shared adaptive resolution search. Estimate from the size ratio, then
@@ -1597,8 +1599,12 @@ function Finish([bool]$ok, [string]$msg) {
             $script:batchPending = $true; $timer.Start(); return
         }
         $summary = "Batch finished: $($script:batchSuccess) succeeded, $($script:batchFailed) failed, $($script:batchJobs.Count - $script:batchIndex) unprocessed."
+        $completedPaths = @($script:queues[$script:mode] | Where-Object Status -eq 'Completed' | ForEach-Object Path)
+        $folders = @($script:batchJobs | Where-Object { $_.Input -in $completedPaths } | ForEach-Object { [IO.Path]::GetDirectoryName($_.Output) } | Select-Object -Unique)
+        $tool = if ($script:mode -eq 'image') { 'Image compression' } else { 'Video compression' }
         $script:batchPending = $false; $script:batchActive = $false
         Set-Busy $false; $lblInfo.Text = $summary; Write-Log $summary
+        Show-MediaForgeCompletion -Owner $Window -Tool $tool -Completed $script:batchSuccess -Failed $script:batchFailed -Cancelled ($script:batchJobs.Count - $script:batchIndex) -OutputFolders $folders -Detail $summary
         return
     }
     if ($script:busy) { Set-QueueItemStatus $script:inFile $(if ($ok) { 'Completed' } elseif ($msg -eq 'Cancelled.') { 'Cancelled' } else { 'Failed' }) }
@@ -1842,6 +1848,11 @@ function Test-CompressionView {
     Show-TargetEditor -ValidateUI
     $targetCell = $queueList.View.Columns[1].CellTemplate.LoadContent()
     if ($targetCell -isnot [Windows.Controls.Button] -or $targetCell.Tag -ne 'EditTargetCell') { throw 'Clickable target cell is missing.' }
+    if (-not $targetCell.GetBindingExpression([Windows.UIElement]::IsEnabledProperty)) { throw 'Target cell busy-state binding is missing.' }
+    try {
+        Set-Busy $true
+        if (-not $queueList.IsEnabled -or $queueList.Tag -ne $false -or $btnTarget.Enabled -or $btnRemove.Enabled -or $btnClear.Enabled) { throw 'Compression queue busy-state validation failed.' }
+    } finally { Set-Busy $false }
     if ((ConvertTo-TargetBytes '20' 'MB') -ne 20MB -or (ConvertTo-TargetBytes '500' 'KB') -ne 500KB -or (ConvertTo-TargetBytes '0' 'MB') -ne 0) { throw 'Target size validation failed.' }
     $oldHevc = $script:detectedHevc
     try {

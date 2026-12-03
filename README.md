@@ -1,4 +1,4 @@
-# MediaForge 2.4.0
+# MediaForge 2.4.1
 
 **Transform your media.** An offline Windows desktop toolkit from Whitepumpkin24, combining the original MediaMorph converter and Video and Image Compressor in the same dark WPF interface.
 
@@ -29,6 +29,8 @@ Select a tool using the navigation buttons at the top. MediaForge opens on Video
 
 Queue columns can be resized in all four tools: drag the divider at the right edge of a column header, or double-click it to fit the contents. Hover over a truncated filename to see its full name.
 
+All four tools display a shared dark-themed completion dialog with completed, failed and cancelled counts. Single-file results include the output path; batches display one summary rather than a popup for every file. Open output folder opens a selected folder containing completed files.
+
 ## Security and processing limits
 
 - All four tools validate local input and output paths. Network drives, alternate data streams, and filesystem reparse points (including symbolic links and junctions) are rejected. Removable local storage is supported.
@@ -51,6 +53,7 @@ The two former applications share one FFmpeg build. Place binaries and original 
 MediaForge/
   MediaForge.ps1
   Compression.psm1
+  CompletionDialog.psm1
   ImageConverter.ps1
   Updater.psm1
   MediaForge.bat
@@ -91,7 +94,7 @@ Double-click `MediaForge.bat` or `MediaForge.vbs` after adding dependencies. Alt
 powershell.exe -NoProfile -STA -File .\MediaForge.ps1
 ```
 
-Compile `MediaForge.iss` with Inno Setup to build `Installer\MediaForge-Setup-2.4.0.exe`. Setup retains the original MediaMorph per-user installation identity and optional execution-policy confirmation, without changing policy automatically or bypassing managed policy. The older Video and Image Compressor remains a separate installation and can be uninstalled independently.
+Compile `MediaForge.iss` with Inno Setup to build `Installer\MediaForge-Setup-2.4.1.exe`. Setup retains the original MediaMorph per-user installation identity and optional execution-policy confirmation, without changing policy automatically or bypassing managed policy. The older Video and Image Compressor remains a separate installation and can be uninstalled independently.
 
 MediaForge uses its own Windows taskbar identity and existing `MediaForge.ico`, with matching Start menu and desktop shortcuts. If an older pinned shortcut still shows the PowerShell icon after upgrading, unpin that shortcut and pin MediaForge again from the Start menu.
 
@@ -101,7 +104,7 @@ The installer shows the agreement and includes third-party documentation. Before
 
 MediaForge 2.2.0 adds an optional in-app updater. Click **Check for updates** in the top-right corner. It checks the latest stable published release of [Whitepumpkin24/MediaForge](https://github.com/Whitepumpkin24/MediaForge/releases), compares the version, and shows release notes. Select **Update now** to download and verify the installer, then close MediaForge and open the normal installer wizard. Unsigned installers require additional confirmation; corrupted, invalidly signed or unverified downloads are refused. There are no silent installations or automatic network checks. Media processing remains offline, and active operations must finish or be cancelled before updating.
 
-For every future release, use a stable tag such as `v2.4.0` and upload an installer asset named exactly `MediaForge-Setup-2.4.0.exe`. The updater requires GitHub's SHA-256 asset digest and matching file size. Keep the existing Inno Setup AppId and increment the version in all project files. A checksum verifies download integrity against GitHub's release metadata, not independent publisher identity; signing releases is recommended. Verified downloads are stored in `%LOCALAPPDATA%\MediaForge\Updates`. Users of older versions must install v2.2.0 once manually to enable in-app updates.
+For every future release, use a stable tag such as `v2.4.1` and upload an installer asset named exactly `MediaForge-Setup-2.4.1.exe`. The updater requires GitHub's SHA-256 asset digest and matching file size. Keep the existing Inno Setup AppId and increment the version in all project files. A checksum verifies download integrity against GitHub's release metadata, not independent publisher identity; signing releases is recommended. Verified downloads are stored in `%LOCALAPPDATA%\MediaForge\Updates`. Users of older versions must install v2.2.0 once manually to enable in-app updates.
 
 ## Diagnostics and tests
 

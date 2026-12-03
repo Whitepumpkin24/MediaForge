@@ -1,6 +1,6 @@
 #requires -Version 5.1
 <#
-    MediaForge 2.4.0 | Whitepumpkin24
+    MediaForge 2.4.1 | Whitepumpkin24
     Windows PowerShell / WPF / FFmpeg. No elevation or network access required.
 #>
 
@@ -11,7 +11,7 @@ $ErrorActionPreference = 'Stop'
 # 01 | Configuration and format profiles
 # ============================================================================
 $script:Root = $PSScriptRoot
-$script:AppVersion = [version]'2.4.0'
+$script:AppVersion = [version]'2.4.1'
 $script:AppUserModelID = 'Whitepumpkin24.MediaForge'
 $script:FFmpeg = Join-Path $script:Root 'tools\ffmpeg.exe'
 $script:FFprobe = Join-Path $script:Root 'tools\ffprobe.exe'
@@ -198,7 +198,7 @@ public static class MediaForgeShellIdentity {
 '@
 [Runtime.InteropServices.Marshal]::ThrowExceptionForHR([MediaForgeShellIdentity]::SetCurrentProcessExplicitAppUserModelID($script:AppUserModelID))
 [xml]$xaml = @'
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="MediaForge 2.4.0" Width="900" Height="760" MinWidth="760" MinHeight="700" WindowStartupLocation="CenterScreen" Background="#10151F" Foreground="#E6EAF2" FontFamily="Segoe UI" FontSize="13" AllowDrop="True">
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="MediaForge 2.4.1" Width="900" Height="760" MinWidth="760" MinHeight="700" WindowStartupLocation="CenterScreen" Background="#10151F" Foreground="#E6EAF2" FontFamily="Segoe UI" FontSize="13" AllowDrop="True">
  <Window.Resources>
   <!-- Modern hover cards for format explanations and existing help tips. -->
   <Style TargetType="ToolTip">
@@ -398,9 +398,13 @@ function Clear-Temporary($Item) {
 function Finish-Batch {
     $done = @($script:Queue | Where-Object Status -eq 'Completed').Count
     $failed = @($script:Queue | Where-Object Status -like 'Failed*').Count
+    $cancelled = @($script:Queue | Where-Object Status -eq 'Cancelled').Count
+    $folder = $script:Batch.Settings.Output
+    $detail = if ($done -eq 1) { [string](@($script:Queue | Where-Object Status -eq 'Completed')[0].FinalPath) } else { '' }
     $ui.Status.Text = if ($script:Cancel) { "Cancelled. $done completed; $failed failed." } else { "Finished. $done completed; $failed failed." }
     $script:Batch = $null; $script:Current = $null; $ui.Progress.IsIndeterminate = $false; $ui.Progress.Value = 0
     Set-Busy $false; Update-Queue
+    Show-MediaForgeCompletion -Owner $script:Window -Tool 'Media conversion' -Completed $done -Failed $failed -Cancelled $cancelled -OutputFolders $folder -Detail $detail
 }
 function Start-Next {
     $script:FailurePending = ''
@@ -510,6 +514,7 @@ $script:Window.Add_Closing({ param($sender,$e) if ($script:Batch) { $e.Cancel=$t
 # ============================================================================
 # 09 | Unified navigation and local tab preferences
 # ============================================================================
+Import-Module (Join-Path $script:Root 'CompletionDialog.psm1') -DisableNameChecking
 Import-Module (Join-Path $script:Root 'Compression.psm1') -ArgumentList @($script:Window, [bool]$ValidateUI) -Force -DisableNameChecking
 . (Join-Path $script:Root 'ImageConverter.ps1')
 # ---- Last active tool preference ----
@@ -601,6 +606,8 @@ if ($ValidateUI) {
     if (-not $script:UpdateButton) { throw 'Update button is missing.' }
     if ($script:ActiveView -ne 'video' -or $script:CompressionHost.Visibility -ne 'Visible' -or $script:ConverterView.Visibility -ne 'Collapsed') { throw 'Default video compressor view failed.' }
     Test-CompressionView
+    Show-MediaForgeCompletion -Owner $script:Window -Tool 'Video compression' -Completed 2 -Failed 1 -OutputFolders $script:Root -Detail 'Sample output' -ValidateUI
+    Show-MediaForgeCompletion -Owner $script:Window -Tool 'Image conversion' -Completed 0 -Cancelled 1 -ValidateUI
     Select-MediaView 'imageconvert'
     if ($script:Window.FindName('ImageConverterView').Visibility -ne 'Visible') { throw 'Image converter navigation failed.' }
     Test-ImageConverterView

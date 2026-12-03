@@ -1,4 +1,4 @@
-# MediaForge 2.4.0 | Image converter (loaded by MediaForge.ps1).
+# MediaForge 2.4.1 | Image converter (loaded by MediaForge.ps1).
 # Shares the application's local path validation, process launcher and WPF theme.
 
 # 01 | State and supported raster formats
@@ -76,7 +76,7 @@ function Add-ImageConvertFiles([string[]]$Paths) {
             $full = Get-LocalPath $path
             if (-not $script:ImageConvertCoders.ContainsKey([IO.Path]::GetExtension($full))) { throw 'Unsupported raster format.' }
             if ($full -in @($script:ImageConvertQueue | ForEach-Object Path)) { continue }
-            $script:ImageConvertQueue.Add([pscustomobject]@{Path=$full;Name=[IO.Path]::GetFileName($full);Status='Queued'})
+            $script:ImageConvertQueue.Add([pscustomobject]@{Path=$full;Name=[IO.Path]::GetFileName($full);Status='Queued';OutputPath=''})
         } catch { $skipped++ }
     }
     $script:IC.Status.Text = if ($skipped) { "Skipped $skipped unsupported or non-local files." } else { 'Ready to convert.' }
@@ -150,11 +150,15 @@ function Start-NextImageConversion {
     foreach ($item in $script:ImageConvertQueue) { if ($item.Status -eq 'Queued') { $item.Status = 'Cancelled' } }
     $done = @($script:ImageConvertQueue | Where-Object Status -eq 'Completed').Count
     $failed = @($script:ImageConvertQueue | Where-Object Status -like 'Failed*').Count
+    $cancelled = @($script:ImageConvertQueue | Where-Object Status -eq 'Cancelled').Count
+    $folder = $script:ImageConvertBatch.Settings.Output
+    $detail = if ($done -eq 1) { [string](@($script:ImageConvertQueue | Where-Object Status -eq 'Completed')[0].OutputPath) } else { '' }
     $script:IC.Status.Text = "Finished: $done completed, $failed failed." + $(if ($script:ImageConvertCancelled) { ' Cancelled.' })
     $script:ImageConvertTimer.Stop()
     $script:ImageConvertBatch = $null; $script:ImageConvertCurrent = $null
     $script:IC.Progress.IsIndeterminate = $false; $script:IC.Progress.Value = 0
     Set-ImageConvertBusy $false; Update-ImageConvertQueue
+    Show-MediaForgeCompletion -Owner $script:Window -Tool 'Image conversion' -Completed $done -Failed $failed -Cancelled $cancelled -OutputFolders $folder -Detail $detail
 }
 $script:ImageConvertTimer = New-Object Windows.Threading.DispatcherTimer
 $script:ImageConvertTimer.Interval = [TimeSpan]::FromMilliseconds(200)
@@ -180,6 +184,7 @@ $script:ImageConvertTimer.Add_Tick({
             $src = Get-LocalPath $files[0].FullName
             $dest = Get-UniqueOutput $item.Path (Get-LocalPath $settings.Output -Directory) $format
             [IO.File]::Move($src,$dest)
+            $item.OutputPath = $dest
             $item.Status = 'Completed'
         }
     } catch { $item.Status = 'Failed: ' + $_.Exception.Message }
@@ -208,7 +213,7 @@ $script:IC.Start.Add_Click({
     try {
         $settings = [pscustomobject]@{Engine=[string]$script:IC.Engine.SelectedItem;Format=[string]$script:IC.Format.SelectedItem.Content;Quality=[int]$script:IC.Quality.SelectedItem;Edge=[string]$script:IC.Edge.SelectedItem;IconSize=[string]$script:IC.IconSize.SelectedItem;Strip=[bool]$script:IC.Metadata.IsChecked;Output=(Get-LocalPath $script:IC.Output.Text -Directory)}
         if (-not $script:IC.Format.SelectedItem.IsEnabled -or -not $script:ImageConvertQueue.Count -or -not $settings.Engine) { throw 'Choose an available engine, format and input files.' }
-        foreach ($item in $script:ImageConvertQueue) { $item.Status = 'Queued' }
+        foreach ($item in $script:ImageConvertQueue) { $item.Status = 'Queued'; $item.OutputPath = '' }
         $script:ImageConvertCancelled = $false
         $script:ImageConvertBatch = [pscustomobject]@{Items=@($script:ImageConvertQueue);Index=0;Settings=$settings}
         $script:IC.Progress.Value = 0
