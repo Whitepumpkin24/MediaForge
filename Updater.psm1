@@ -35,7 +35,7 @@ function New-UpdateClient {
     $handler.AllowAutoRedirect = $false
     $client = New-Object Net.Http.HttpClient($handler)
     $client.Timeout = [TimeSpan]::FromMinutes(10)
-    $client.DefaultRequestHeaders.UserAgent.ParseAdd('MediaForge-Updater/2.4.1')
+    $client.DefaultRequestHeaders.UserAgent.ParseAdd('MediaForge-Updater/2.4.2')
     return $client
 }
 
@@ -58,11 +58,15 @@ function Get-UpdateResponse($Client, [uri]$Uri, [string[]]$Hosts, $Token) {
 function Copy-UpdateContent($Response, $Destination, [long]$Limit, $Token, $Progress) {
     $inputStream = $Response.Content.ReadAsStreamAsync().GetAwaiter().GetResult()
     try {
-        $buffer = New-Object byte[] 65536; $total = [long]0
+        $buffer = New-Object byte[] ([int][math]::Min(4MB,$Limit)); $total = [long]0
+        # Race each read against one cancellation task, without polling or sleeping.
+        # This also covers streams whose ReadAsync ignores cancellation after a read starts.
+        $cancelTask = [Threading.Tasks.Task]::Delay(-1,$Token)
         while ($true) {
             $Token.ThrowIfCancellationRequested()
             $read = $inputStream.ReadAsync($buffer,0,$buffer.Length,$Token)
-            while (-not $read.IsCompleted) { $Token.ThrowIfCancellationRequested(); [Threading.Thread]::Sleep(50) }
+            if (-not $read.IsCompleted) { [void][Threading.Tasks.Task]::WhenAny([Threading.Tasks.Task[]]@($read,$cancelTask)).GetAwaiter().GetResult() }
+            $Token.ThrowIfCancellationRequested()
             $count = $read.GetAwaiter().GetResult()
             if ($count -eq 0) { break }
             $total += $count
@@ -120,10 +124,14 @@ function Receive-MediaForgeUpdate($Update, $Token, $Progress) {
         $length = $response.Content.Headers.ContentLength
         if ($null -ne $length -and $length -ne $Update.Size) { throw 'Unexpected download content length.' }
         $file = [IO.File]::Open($path,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+        if ($Progress) { $Progress['Phase'] = 'Downloading' }
         $total = Copy-UpdateContent $response $file $Update.Size $Token $Progress
         $file.Dispose(); $file = $null
         if ($total -ne $Update.Size) { throw 'Incomplete installer download.' }
+        $Token.ThrowIfCancellationRequested()
+        if ($Progress) { $Progress['Phase'] = 'Verifying' }
         $signature = Test-MediaForgeInstaller $Update $path
+        $Token.ThrowIfCancellationRequested()
         $success = $true
         return [pscustomobject]@{ Path=$path; Update=$Update; Signature=$signature }
     } finally {
@@ -133,26 +141,51 @@ function Receive-MediaForgeUpdate($Update, $Token, $Progress) {
 }
 
 # ---- 04 | Offline tests (no network access or installer execution) ----
+function Format-UpdateDownloadStatus([long]$Bytes,[long]$Size,[double]$Rate) {
+    $text = 'Downloading: {0:N1} / {1:N1} MiB' -f ($Bytes/1MB),($Size/1MB)
+    if ($Rate -le 0) { return "$text  |  Calculating speed..." }
+    $speed = if ($Rate -ge 1MB) { '{0:N2} MiB/s' -f ($Rate/1MB) } else { '{0:N0} KiB/s' -f ($Rate/1KB) }
+    $seconds = [math]::Ceiling([math]::Max(0,$Size-$Bytes)/$Rate)
+    $eta = if ($seconds -ge 3600) { '{0:N0} hr' -f ($seconds/3600) } elseif ($seconds -ge 60) { '{0}m {1:D2}s' -f [int][math]::Floor($seconds/60),[int]($seconds%60) } else { "$seconds s" }
+    return "$text  |  $speed  |  ~$eta left"
+}
+
 function Test-MediaForgeUpdater {
-    $release = [pscustomobject]@{ draft=$false; prerelease=$false; tag_name='v2.4.1'; body='Test'; assets=@([pscustomobject]@{name='MediaForge-Setup-2.4.1.exe';state='uploaded';browser_download_url='https://github.com/Whitepumpkin24/MediaForge/releases/download/v2.4.1/MediaForge-Setup-2.4.1.exe';digest=('sha256:' + ('a'*64));size=123}) }
-    $update = Resolve-MediaForgeRelease $release ([version]'2.4.0')
-    if ($update.Version -ne [version]'2.4.1' -or $update.Size -ne 123) { throw 'Version or release asset selection failed.' }
-    if (Resolve-MediaForgeRelease $release ([version]'2.4.1')) { throw 'Equal-version check failed.' }
-    if (Resolve-MediaForgeRelease $release ([version]'2.4.2')) { throw 'Downgrade check failed.' }
+    $release = [pscustomobject]@{ draft=$false; prerelease=$false; tag_name='v2.4.2'; body='Test'; assets=@([pscustomobject]@{name='MediaForge-Setup-2.4.2.exe';state='uploaded';browser_download_url='https://github.com/Whitepumpkin24/MediaForge/releases/download/v2.4.2/MediaForge-Setup-2.4.2.exe';digest=('sha256:' + ('a'*64));size=123}) }
+    $update = Resolve-MediaForgeRelease $release ([version]'2.4.1')
+    if ($update.Version -ne [version]'2.4.2' -or $update.Size -ne 123) { throw 'Version or release asset selection failed.' }
+    if (Resolve-MediaForgeRelease $release ([version]'2.4.2')) { throw 'Equal-version check failed.' }
+    if (Resolve-MediaForgeRelease $release ([version]'2.4.3')) { throw 'Downgrade check failed.' }
     $release.assets[0].digest = ''; $rejected=$false
-    try { [void](Resolve-MediaForgeRelease $release ([version]'2.4.0')) } catch { $rejected=$true }
+    try { [void](Resolve-MediaForgeRelease $release ([version]'2.4.1')) } catch { $rejected=$true }
     if (-not $rejected) { throw 'Missing digest was accepted.' }
     $release.assets[0].digest = 'sha256:' + ('a'*64)
-    $release.assets[0].browser_download_url = 'https://example.invalid/MediaForge-Setup-2.4.1.exe'
+    $release.assets[0].browser_download_url = 'https://example.invalid/MediaForge-Setup-2.4.2.exe'
     $rejected=$false
-    try { [void](Resolve-MediaForgeRelease $release ([version]'2.4.0')) } catch { $rejected=$true }
+    try { [void](Resolve-MediaForgeRelease $release ([version]'2.4.1')) } catch { $rejected=$true }
     if (-not $rejected) { throw 'Unexpected repository URL was accepted.' }
+    # Verify the optimized copy path with an in-memory payload larger than the buffer.
+    $payload = New-Object byte[] (4MB + 137)
+    $payload[0] = 42; $payload[$payload.Length-1] = 99
+    $source = New-Object Net.Http.HttpResponseMessage
+    $target = New-Object IO.MemoryStream
+    $cancel = New-Object Threading.CancellationTokenSource
+    try {
+        $source.Content = [Net.Http.ByteArrayContent]::new($payload)
+        $progress = @{Bytes=[long]0}
+        $copied = Copy-UpdateContent $source $target $payload.Length $cancel.Token $progress
+        $actual = $target.ToArray()
+        if ($copied -ne $payload.Length -or $progress.Bytes -ne $payload.Length -or $actual.Length -ne $payload.Length -or $actual[0] -ne 42 -or $actual[$actual.Length-1] -ne 99) { throw 'Buffered download copy failed.' }
+    } finally { $source.Dispose(); $target.Dispose(); $cancel.Dispose() }
+    if ((Format-UpdateDownloadStatus 1MB 2MB 1MB) -notmatch 'MiB/s.*1 s left') { throw 'Download speed or ETA formatting failed.' }
     'Updater release validation passed.'
 }
 # ---- 05 | Non-blocking, user-confirmed WPF update dialog ----
 function Start-UpdateOperation([string]$Stage) {
     $s = $script:DialogState
-    $s.Stage = $Stage; $s.Progress['Bytes'] = [long]0
+    $s.Stage = $Stage; $s.Progress['Bytes'] = [long]0; $s.Progress['Phase'] = 'Connecting'
+    $s.DownloadClock = [Diagnostics.Stopwatch]::StartNew()
+    $s.SampleTime = 0.0; $s.SampleBytes = [long]0; $s.DownloadRate = 0.0
     $s.TokenSource = New-Object Threading.CancellationTokenSource
     $s.TokenSource.CancelAfter($(if ($Stage -eq 'check') { 20000 } else { 600000 }))
     $s.Worker = [powershell]::Create()
@@ -211,7 +244,7 @@ function Show-MediaForgeUpdater($Owner, [version]$CurrentVersion, [switch]$Valid
         'Updater dialog validation passed.'; return
     }
     $dialog.Owner = $Owner
-    $script:DialogState = @{ Window=$dialog; Version=$CurrentVersion; Update=$null; Result=$null; Worker=$null; Handle=$null; TokenSource=$null; Stage=''; Progress=[hashtable]::Synchronized(@{Bytes=[long]0}); Timer=(New-Object Windows.Threading.DispatcherTimer) }
+    $script:DialogState = @{ Window=$dialog; Version=$CurrentVersion; Update=$null; Result=$null; Worker=$null; Handle=$null; TokenSource=$null; Stage=''; Progress=[hashtable]::Synchronized(@{Bytes=[long]0;Phase='Connecting'}); Timer=(New-Object Windows.Threading.DispatcherTimer) }
     $s = $script:DialogState
     foreach ($name in 'Status','Notes','Bar','UpdateButton','CloseButton') { $s[$name] = $dialog.FindName($name) }
     $s.Notes.Text = "Installed version: $CurrentVersion`r`n`r`nUpdate source: github.com/Whitepumpkin24/MediaForge"
@@ -219,8 +252,21 @@ function Show-MediaForgeUpdater($Owner, [version]$CurrentVersion, [switch]$Valid
     $s.Timer.Add_Tick({
         $s = $script:DialogState
         if ($s.Stage -eq 'download' -and $s.Update) {
-            $s.Bar.Value = [math]::Min(99,100.0 * $s.Progress['Bytes'] / $s.Update.Size)
-            $s.Status.Text = 'Downloading: {0:N1} / {1:N1} MiB' -f ($s.Progress['Bytes']/1MB),($s.Update.Size/1MB)
+            $bytes = [long]$s.Progress['Bytes']
+            $s.Bar.Value = [math]::Min(99,100.0 * $bytes / $s.Update.Size)
+            if ($s.TokenSource.IsCancellationRequested) { $s.Status.Text = 'Cancelling...' }
+            elseif ($s.Progress['Phase'] -eq 'Verifying') { $s.Status.Text = 'Download complete. Verifying installer integrity...' }
+            elseif ($s.Progress['Phase'] -eq 'Connecting') { $s.Status.Text = 'Connecting to GitHub release download...' }
+            else {
+                $elapsed = $s.DownloadClock.Elapsed.TotalSeconds
+                $interval = $elapsed - $s.SampleTime
+                if ($interval -ge 0.75) {
+                    $rate = ($bytes - $s.SampleBytes) / $interval
+                    $s.DownloadRate = if ($rate -le 0) { 0.0 } elseif ($s.DownloadRate -le 0) { $rate } else { 0.35*$rate + 0.65*$s.DownloadRate }
+                    $s.SampleBytes = $bytes; $s.SampleTime = $elapsed
+                }
+                $s.Status.Text = Format-UpdateDownloadStatus $bytes $s.Update.Size $s.DownloadRate
+            }
         }
         if (-not $s.Handle.IsCompleted) { return }
         $s.Timer.Stop(); $s.Bar.IsIndeterminate = $false

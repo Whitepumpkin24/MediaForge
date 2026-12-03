@@ -1,6 +1,6 @@
 #requires -Version 5.1
 <#
-    MediaForge 2.4.1 | Whitepumpkin24
+    MediaForge 2.4.2 | Whitepumpkin24
     Windows PowerShell / WPF / FFmpeg. No elevation or network access required.
 #>
 
@@ -11,7 +11,7 @@ $ErrorActionPreference = 'Stop'
 # 01 | Configuration and format profiles
 # ============================================================================
 $script:Root = $PSScriptRoot
-$script:AppVersion = [version]'2.4.1'
+$script:AppVersion = [version]'2.4.2'
 $script:AppUserModelID = 'Whitepumpkin24.MediaForge'
 $script:FFmpeg = Join-Path $script:Root 'tools\ffmpeg.exe'
 $script:FFprobe = Join-Path $script:Root 'tools\ffprobe.exe'
@@ -198,7 +198,7 @@ public static class MediaForgeShellIdentity {
 '@
 [Runtime.InteropServices.Marshal]::ThrowExceptionForHR([MediaForgeShellIdentity]::SetCurrentProcessExplicitAppUserModelID($script:AppUserModelID))
 [xml]$xaml = @'
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="MediaForge 2.4.1" Width="900" Height="760" MinWidth="760" MinHeight="700" WindowStartupLocation="CenterScreen" Background="#10151F" Foreground="#E6EAF2" FontFamily="Segoe UI" FontSize="13" AllowDrop="True">
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="MediaForge 2.4.2" Width="900" Height="760" MinWidth="760" MinHeight="700" WindowStartupLocation="CenterScreen" Background="#10151F" Foreground="#E6EAF2" FontFamily="Segoe UI" FontSize="13" AllowDrop="True">
  <Window.Resources>
   <!-- Modern hover cards for format explanations and existing help tips. -->
   <Style TargetType="ToolTip">

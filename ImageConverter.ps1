@@ -1,4 +1,4 @@
-# MediaForge 2.4.1 | Image converter (loaded by MediaForge.ps1).
+# MediaForge 2.4.2 | Image converter (loaded by MediaForge.ps1).
 # Shares the application's local path validation, process launcher and WPF theme.
 
 # 01 | State and supported raster formats
