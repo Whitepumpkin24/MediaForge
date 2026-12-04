@@ -1,5 +1,5 @@
 #define AppName "MediaForge"
-#define AppVersion "2.5.0"
+#define AppVersion "2.5.1"
 #define AppUserModelID "Whitepumpkin24.MediaForge"
 #define Publisher "Whitepumpkin24"
 

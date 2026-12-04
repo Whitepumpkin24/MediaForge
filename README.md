@@ -1,4 +1,4 @@
-# MediaForge 2.5.0
+# MediaForge 2.5.1
 
 **Transform your media.** An offline Windows desktop toolkit from Whitepumpkin24, combining the original MediaMorph converter and Video and Image Compressor in the same dark WPF interface.
 
@@ -116,7 +116,7 @@ Double-click `MediaForge.bat` or `MediaForge.vbs` after adding dependencies. Alt
 powershell.exe -NoProfile -STA -File .\MediaForge.ps1
 ```
 
-Compile `MediaForge.iss` with Inno Setup to build `Installer\MediaForge-Setup-2.5.0.exe`. Setup retains the original MediaMorph per-user installation identity and optional execution-policy confirmation, without changing policy automatically or bypassing managed policy. The older Video and Image Compressor remains a separate installation and can be uninstalled independently.
+Compile `MediaForge.iss` with Inno Setup to build `Installer\MediaForge-Setup-2.5.1.exe`. Setup retains the original MediaMorph per-user installation identity and optional execution-policy confirmation, without changing policy automatically or bypassing managed policy. The older Video and Image Compressor remains a separate installation and can be uninstalled independently.
 
 MediaForge uses its own Windows taskbar identity and existing `MediaForge.ico`, with matching Start menu and desktop shortcuts. If an older pinned shortcut still shows the PowerShell icon after upgrading, unpin that shortcut and pin MediaForge again from the Start menu.
 
@@ -137,11 +137,13 @@ The source and additional notice directories are optional for compiling and loca
 
 ## Check for updates
 
+Enable **Include pre-releases** in the update dialog to check the newest 100 published releases, including experimental builds, and select the highest supported numeric version. The checkbox starts unchecked each time; changing it rechecks GitHub. Use a numeric tag such as `v2.5.2` and the matching `MediaForge-Setup-2.5.2.exe` asset, then mark the GitHub release as a pre-release. Drafts and nonnumeric tags (such as `v2.5.2-beta`) are not supported. A stable release with the same version number as an installed preview is not offered; publish the next numeric version for the stable upgrade.
+
 MediaForge 2.2.0 adds an optional in-app updater. Click **Check for updates** in the top-right corner. It checks the latest stable published release of [Whitepumpkin24/MediaForge](https://github.com/Whitepumpkin24/MediaForge/releases), compares the version, and shows release notes. Select **Update now** to download and verify the installer, then close MediaForge and open the normal installer wizard. Unsigned installers require additional confirmation; corrupted, invalidly signed or unverified downloads are refused. There are no silent installations or automatic network checks. Media processing remains offline, and active operations must finish or be cancelled before updating.
 
-For every future release, use a stable tag such as `v2.5.0` and upload an installer asset named exactly `MediaForge-Setup-2.5.0.exe`. The updater requires GitHub's SHA-256 asset digest and matching file size. Keep the existing Inno Setup AppId and increment the version in all project files. A checksum verifies download integrity against GitHub's release metadata, not independent publisher identity; signing releases is recommended. Verified downloads are stored in `%LOCALAPPDATA%\MediaForge\Updates`. Users of older versions must install v2.2.0 once manually to enable in-app updates.
+For every future release, use a stable tag such as `v2.5.1` and upload an installer asset named exactly `MediaForge-Setup-2.5.1.exe`. The updater requires GitHub's SHA-256 asset digest and matching file size. Keep the existing Inno Setup AppId and increment the version in all project files. A checksum verifies download integrity against GitHub's release metadata, not independent publisher identity; signing releases is recommended. Verified downloads are stored in `%LOCALAPPDATA%\MediaForge\Updates`. Users of versions earlier than v2.2.0 must install a newer release manually to enable in-app updates.
 
-Updates download the full installer using a 4 MiB buffer without fixed polling delays. The update window displays transfer speed, estimated time remaining, and a separate integrity verification status. Actual transfer speed depends on the connection and GitHub's delivery service.
+Updates download the full installer using .NET's native `CopyToAsync()` with a 4 MiB buffer when the HTTP response supplies the exact expected uncompressed content length. A bounded streaming loop remains available for other responses and release metadata. The asynchronous transfer continues independently of progress sampling. The update window displays transfer speed, estimated time remaining, and a separate integrity verification status. Actual transfer speed depends on the connection and GitHub's delivery service.
 
 ## Diagnostics and tests
 

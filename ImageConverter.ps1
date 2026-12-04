@@ -1,4 +1,4 @@
-# MediaForge 2.5.0 | Shared raster and SVG converter (loaded by MediaForge.ps1).
+# MediaForge 2.5.1 | Shared raster and SVG converter (loaded by MediaForge.ps1).
 # Shares the application's local path validation, process launcher and WPF theme.
 
 # 01 | State and supported image inputs

@@ -1,5 +1,5 @@
 #Requires -Version 5.1
-# MediaForge 2.5.0 compression module | FFmpeg, ImageMagick and CaesiumCLT.
+# MediaForge 2.5.1 compression module | FFmpeg, ImageMagick and CaesiumCLT.
 param($Window, [bool]$ValidateUI = $false)
 $ErrorActionPreference = 'Continue'
 Add-Type -AssemblyName PresentationFramework,PresentationCore,WindowsBase,System.Windows.Forms,System.Drawing
